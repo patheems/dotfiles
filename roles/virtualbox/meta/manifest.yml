@@ -1,0 +1,7 @@
+---
+description: "Virtual machine software"
+category: "gui-utilities"
+tags: [virtualbox, vm, virtualization, gui]
+cleanup_enabled: true
+brew_cask: "virtualbox"
+apt_package: "virtualbox"

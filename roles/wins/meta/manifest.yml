@@ -1,0 +1,6 @@
+---
+description: "Window manager for macOS"
+category: "gui-utilities"
+tags: [wins, window, manager, gui]
+cleanup_enabled: true
+brew_cask: "wins"

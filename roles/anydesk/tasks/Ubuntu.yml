@@ -1,0 +1,4 @@
+---
+# AnyDesk publishes an apt repo (deb.anydesk.com) but it isn't wired up via
+# Ansible yet; macOS-only for now, same as teamviewer.
+# https://deb.anydesk.com/howto.html

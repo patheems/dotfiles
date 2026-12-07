@@ -1,0 +1,4 @@
+---
+# Microsoft publishes a cross-platform install script for devtunnel on Linux:
+# curl -sL https://aka.ms/DevTunnelCliInstall | bash
+# Not wired up here yet — revisit if devtunnel is actually needed on Ubuntu.

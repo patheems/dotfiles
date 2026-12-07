@@ -1,0 +1,7 @@
+---
+description: "General-purpose lossless data-compression library"
+category: "archive"
+tags: [zlib, compression, library]
+cleanup_enabled: true
+brew_package: "zlib"
+apt_package: "zlib1g-dev"

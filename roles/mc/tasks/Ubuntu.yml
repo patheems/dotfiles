@@ -1,0 +1,12 @@
+---
+- name: "{{ role_name }} | Ubuntu | Install"
+  block:
+    - name: "{{ role_name }} | Ubuntu | Install mc"
+      ansible.builtin.apt:
+        name: mc
+        state: present
+      become: true
+  rescue:
+    - name: "{{ role_name }} | Ubuntu | Installation failed"
+      ansible.builtin.debug:
+        msg: "⚠️  {{ role_name }} installation failed"

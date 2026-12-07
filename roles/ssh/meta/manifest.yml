@@ -1,0 +1,13 @@
+---
+description: "SSH key deployment from Proton Pass (public keys + agent load)"
+category: "security"
+tags: [ssh, keys, security]
+# No brew package to uninstall - this role only deploys ~/.ssh/*.pub files and
+# loads private keys into the ssh-agent via `pass-cli ssh-agent load`. There is
+# no cleanup_enabled: true here on purpose: the existing cleanup mechanism only
+# knows how to brew-uninstall a package/cask or mise-uninstall a tool, and
+# "delete someone's SSH key file" is not a safe generic action to automate -
+# exactly the kind of destructive step AGENTS.md's uninstall guardrail warns
+# against. If you ever want this role cleanup-eligible, that needs a deliberate
+# new action in roles/cleanup, not just flipping this flag.
+cleanup_enabled: false

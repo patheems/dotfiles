@@ -1,0 +1,6 @@
+---
+description: "Diagramming and flowchart application"
+category: "gui-productivity"
+tags: [drawio, diagrams, flowchart, gui]
+cleanup_enabled: true
+brew_cask: "drawio"

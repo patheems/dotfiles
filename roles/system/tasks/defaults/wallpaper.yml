@@ -1,0 +1,151 @@
+---
+# Mirrors the iPhone Shortcuts automation that swaps the wallpaper morning
+# and evening: two LaunchAgents, each pinned to one image via
+# StartCalendarInterval. One of several tasks/defaults/*.yml files
+# MacOSX.yml wires up via include_tasks - see that file's header comment.
+- name: "{{ role_name }} | MacOSX | Wallpaper schedule"
+  block:
+    - name: "{{ role_name }} | MacOSX | Check for wallpaper set"
+      ansible.builtin.stat:
+        path: "{{ role_path }}/files/wallpaper/{{ macos_wallpaper_set }}"
+      register: macos_wallpaper_dir
+      when: macos_wallpaper_set | default('') | length > 0
+
+    - name: "{{ role_name }} | MacOSX | Find day/night images"
+      ansible.builtin.find:
+        paths: "{{ role_path }}/files/wallpaper/{{ macos_wallpaper_set }}/{{ item }}"
+        file_type: file
+        patterns: ["*.jpg", "*.jpeg", "*.png", "*.heic"]
+      loop: [day, night]
+      register: macos_wallpaper_images
+      when: macos_wallpaper_dir.stat.exists | default(false)
+
+    - name: "{{ role_name }} | MacOSX | Remove stale per-user LaunchAgents"
+      # This role used to write to ~/Library/LaunchAgents before moving to
+      # /Library/LaunchAgents (see the "Require sudo password" task below
+      # for why). macOS auto-loads everything in ~/Library/LaunchAgents at
+      # every login independent of our own bootstrap calls, so a leftover
+      # file there would keep re-registering a stale/orphaned duplicate
+      # agent at every future login even though launchd no longer tracks
+      # it via us - confirmed via a real machine that had run the
+      # pre-migration version once (its old files stayed on disk after the
+      # switch, until removed here).
+      ansible.builtin.file:
+        path: "{{ ansible_facts['user_dir'] }}/Library/LaunchAgents/com.dotfiles.wallpaper.{{ item }}.plist"
+        state: absent
+      loop: [day, night]
+      when: macos_wallpaper_dir.stat.exists | default(false)
+
+    - name: "{{ role_name }} | MacOSX | Ensure wallpaper log directory exists"
+      ansible.builtin.file:
+        path: "{{ ansible_facts['user_dir'] }}/Library/Logs"
+        state: directory
+        mode: "0755"
+      when: macos_wallpaper_dir.stat.exists | default(false)
+
+    - name: "{{ role_name }} | MacOSX | Ensure dotfiles data directory exists"
+      # data_dir (group_vars/all.yml) rather than ~/Library/Scripts - that's
+      # a legacy, half-abandoned AppleScript convenience folder macOS
+      # doesn't create by default (confirmed: this exact task used to fail
+      # with "Destination directory ... does not exist" on a machine where
+      # it never existed). data_dir keeps this script somewhere clearly
+      # tied to this repo instead of an unexplained file in a random
+      # system folder.
+      ansible.builtin.file:
+        path: "{{ data_dir }}/dotfiles"
+        state: directory
+        mode: "0755"
+      when: macos_wallpaper_dir.stat.exists | default(false)
+
+    - name: "{{ role_name }} | MacOSX | Template wallpaper-setting scripts"
+      # One script per period (set-wallpaper-day.sh / set-wallpaper-night.sh)
+      # rather than one shared script invoked with an image-path argv - see
+      # the template's header comment for why (Activity Monitor / Background
+      # Items legibility).
+      ansible.builtin.template:
+        src: wallpaper/set-wallpaper.sh.j2
+        dest: "{{ data_dir }}/dotfiles/set-wallpaper-{{ item.item }}.sh"
+        mode: "0755"
+      loop: "{{ macos_wallpaper_images.results }}"
+      loop_control:
+        label: "{{ item.item | default('skipped') }}"
+      when:
+        - macos_wallpaper_dir.stat.exists | default(false)
+        - item.files | length > 0
+
+    - name: "{{ role_name }} | MacOSX | Require sudo password for /Library/LaunchAgents"
+      # /Library/LaunchAgents, not ~/Library/LaunchAgents - launchctl
+      # bootstrap for a per-user GUI LaunchAgent needs the *plist file
+      # itself* to live on the boot volume, and fails with "Bootstrap
+      # failed: 5: Input/output error" otherwise whenever $HOME is
+      # relocated to a non-boot volume (confirmed empirically). /Library is
+      # always on the boot volume, and - unlike /Users/Shared, which has no
+      # launchd significance at all - is one of the standard locations
+      # macOS itself automatically reloads LaunchAgents from on every
+      # login, so this preserves the "persists across reboots without
+      # rerunning ansible" behavior ~/Library/LaunchAgents normally gives
+      # for free. Costs root to write to, hence the same sudo-prompt-once
+      # pattern roles/microsoft-onedrive/roles/microsoft-teams use for
+      # their .pkg installs, rather than relying on --ask-become-pass.
+      ansible.builtin.include_tasks: "{{ inventory_dir }}/pre_tasks/require_pkg_cask_sudo_password.yml"
+      when: macos_wallpaper_dir.stat.exists | default(false)
+
+    - name: "{{ role_name }} | MacOSX | Ensure /Library/LaunchAgents directory exists"
+      become: true
+      vars:
+        ansible_become_password: "{{ pkg_cask_sudo_password }}"
+      ansible.builtin.file:
+        path: /Library/LaunchAgents
+        state: directory
+        mode: "0755"
+      when: macos_wallpaper_dir.stat.exists | default(false)
+
+    - name: "{{ role_name }} | MacOSX | Template wallpaper LaunchAgents"
+      become: true
+      vars:
+        ansible_become_password: "{{ pkg_cask_sudo_password }}"
+      ansible.builtin.template:
+        src: wallpaper/com.dotfiles.wallpaper.plist.j2
+        dest: "/Library/LaunchAgents/com.dotfiles.wallpaper.{{ item.item }}.plist"
+        mode: "0644"
+      loop: "{{ macos_wallpaper_images.results }}"
+      loop_control:
+        label: "{{ item.item | default('skipped') }}"
+      when:
+        - macos_wallpaper_dir.stat.exists | default(false)
+        - item.files | length > 0
+
+    # Looping macos_wallpaper_images.results (not a register of the template
+    # task above) deliberately: Ansible merges a dict loop item's own keys
+    # into that iteration's registered result, and since find's result
+    # already has 'changed'/'failed' keys, that clobbers the template
+    # module's own changed/failed status. Re-running bootout+bootstrap
+    # unconditionally sidesteps it and matches this file's other
+    # launchctl-adjacent tasks (system's icon-grid/mDNSResponder tasks
+    # elsewhere in this role take the same "just always re-apply" approach).
+    #
+    # bootout/bootstrap (not the deprecated unload/load -w) - the modern
+    # launchctl subcommands for a per-user (gui/<uid>) LaunchAgent.
+    - name: "{{ role_name }} | MacOSX | Bootout previous wallpaper LaunchAgents"
+      ansible.builtin.command:
+        argv: [launchctl, bootout, "gui/{{ ansible_facts['user_uid'] }}/com.dotfiles.wallpaper.{{ item.item }}"]
+      loop: "{{ macos_wallpaper_images.results | default([]) }}"
+      loop_control:
+        label: "{{ item.item | default('skipped') }}"
+      when: item.files | default([]) | length > 0
+      changed_when: false
+      failed_when: false
+
+    - name: "{{ role_name }} | MacOSX | Bootstrap wallpaper LaunchAgents"
+      ansible.builtin.command:
+        argv: [launchctl, bootstrap, "gui/{{ ansible_facts['user_uid'] }}", "/Library/LaunchAgents/com.dotfiles.wallpaper.{{ item.item }}.plist"]
+      loop: "{{ macos_wallpaper_images.results | default([]) }}"
+      loop_control:
+        label: "{{ item.item | default('skipped') }}"
+      when: item.files | default([]) | length > 0
+      changed_when: true
+  rescue:
+    - name: "{{ role_name }} | MacOSX | Wallpaper schedule configuration failed"
+      ansible.builtin.debug:
+        msg: "⚠️  {{ role_name }} wallpaper schedule configuration failed"
+  tags: [system, wallpaper]

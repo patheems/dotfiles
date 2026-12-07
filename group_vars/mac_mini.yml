@@ -1,0 +1,9 @@
+---
+# Machine-specific settings
+macos_dock_autohide: true
+macos_dock_size: 32
+macos_dock_orientation: "right"
+macos_mouse_scaling: 3.5
+# No battery - roles/system's Battery block (display-dim-on-battery) is skipped.
+macos_is_laptop: false
+macos_fast_user_switching: true

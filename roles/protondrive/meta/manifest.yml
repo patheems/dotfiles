@@ -1,0 +1,6 @@
+---
+description: "Client for Proton Drive"
+category: "gui-storage"
+tags: [protondrive, proton, cloud, storage, gui]
+cleanup_enabled: true
+brew_cask: "proton-drive"

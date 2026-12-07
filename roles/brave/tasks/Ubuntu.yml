@@ -1,0 +1,42 @@
+---
+# Brave publishes a canned brave-browser.sources file, but we author the
+# repo line ourselves instead of downloading it verbatim so we can pin
+# `arch=amd64,arm64` - the two architectures Brave actually ships - rather
+# than leaving it unrestricted for whatever architecture apt happens to run
+# on.
+- name: Install Brave Browser
+  become: true
+  block:
+    - name: Ensure curl is installed
+      ansible.builtin.apt:
+        name: curl
+        state: present
+        update_cache: true
+
+    - name: Download Brave Browser GPG keyring
+      ansible.builtin.get_url:
+        url: https://brave-browser-apt-release.s3.brave.com/brave-browser-archive-keyring.gpg
+        dest: /usr/share/keyrings/brave-browser-archive-keyring.gpg
+        mode: "0644"
+        force: true
+
+    - name: Add Brave Browser apt repository
+      ansible.builtin.apt_repository:
+        repo: "deb [arch=amd64,arm64 signed-by=/usr/share/keyrings/brave-browser-archive-keyring.gpg] https://brave-browser-apt-release.s3.brave.com/ stable main"
+        filename: brave-browser-release
+        state: present
+
+    - name: Update apt cache
+      ansible.builtin.apt:
+        update_cache: true
+      changed_when: false
+
+    - name: Install Brave Browser
+      ansible.builtin.apt:
+        name: "{{ role_config.apt_package }}"
+        state: present
+
+  rescue:
+    - name: Brave Browser installation failed
+      ansible.builtin.debug:
+        msg: "⚠️  Failed to install Brave Browser. Check network connectivity and repository availability."

@@ -1,0 +1,7 @@
+---
+description: "Command-line unarchiving tools"
+category: "archive"
+tags: [unar, unarchiver, archive]
+cleanup_enabled: true
+brew_package: "unar"
+apt_package: "unar"

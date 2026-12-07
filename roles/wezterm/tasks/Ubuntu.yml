@@ -1,0 +1,37 @@
+---
+# WezTerm dropped its Launchpad PPA (ppa:wez/wezterm - confirmed gone, both
+# the PPA fetch and https://launchpad.net/~wez/+archive/ubuntu/wezterm
+# itself now 404) in favor of a Fury.io-hosted apt repo. Current official
+# instructions: https://wezterm.org/install/linux.html
+- name: "{{ role_name }} | Ubuntu | Install WezTerm"
+  become: true
+  block:
+    - name: "{{ role_name }} | Ubuntu | Ensure keyrings directory exists"
+      ansible.builtin.file:
+        path: /etc/apt/keyrings
+        state: directory
+        mode: "0755"
+
+    - name: "{{ role_name }} | Ubuntu | Add WezTerm GPG key"
+      ansible.builtin.get_url:
+        url: https://apt.fury.io/wez/gpg.key
+        dest: /etc/apt/keyrings/wezterm-fury.asc
+        mode: "0644"
+
+    - name: "{{ role_name }} | Ubuntu | Add WezTerm apt repository"
+      ansible.builtin.apt_repository:
+        # WezTerm publishes amd64 and arm64 builds - pin both explicitly
+        # rather than leaving the repo unrestricted for any architecture.
+        repo: "deb [arch=amd64,arm64 signed-by=/etc/apt/keyrings/wezterm-fury.asc] https://apt.fury.io/wez/ * *"
+        filename: wezterm
+        state: present
+
+    - name: "{{ role_name }} | Ubuntu | Install WezTerm"
+      ansible.builtin.apt:
+        name: "{{ role_config.apt_package }}"
+        state: present
+        update_cache: true
+  rescue:
+    - name: "{{ role_name }} | Ubuntu | WezTerm installation failed"
+      ansible.builtin.debug:
+        msg: "⚠️  {{ role_name }} configuration failed"

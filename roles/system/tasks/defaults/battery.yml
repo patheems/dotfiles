@@ -1,0 +1,22 @@
+---
+- name: "{{ role_name }} | MacOSX | Battery"
+  become: true
+  block:
+    # Domain fixed to drop the ".plist" suffix used by the original bash
+    # script — "defaults" domains don't take that suffix.
+    - name: "{{ role_name }} | MacOSX | Disable slight display dim on battery"
+      community.general.osx_defaults:
+        domain: com.apple.CoreBrightness
+        key: CBUser-Display-Brightness-Dim
+        type: int
+        value: 0
+  rescue:
+    - name: "{{ role_name }} | MacOSX | Battery configuration failed"
+      ansible.builtin.debug:
+        msg: "⚠️  {{ role_name }} battery configuration failed"
+  # Defaults to true (rather than re-deriving from hardware model like the
+  # display-sleep tasks in lockscreen.yml) so a machine with no
+  # group_vars/<name>.yml override yet still gets the previous unconditional
+  # behavior.
+  when: macos_is_laptop | default(true)
+  tags: [system, battery]

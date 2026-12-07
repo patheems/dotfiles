@@ -1,0 +1,4 @@
+---
+# TeamViewer distributes a versioned .deb directly from teamviewer.com;
+# not wired up via Ansible yet since the download URL is version-pinned.
+# https://www.teamviewer.com/en/download/linux/

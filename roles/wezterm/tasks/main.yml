@@ -1,0 +1,77 @@
+---
+- name: "{{ role_name }} | Configure"
+  block:
+    - name: "{{ role_name }} | Ensure config directory"
+      ansible.builtin.file:
+        path: "{{ config_dir }}/wezterm"
+        state: directory
+        mode: "0755"
+
+    - name: "{{ role_name }} | Copy appearance config"
+      ansible.builtin.copy:
+        src: "{{ role_path }}/files/appearance.lua"
+        dest: "{{ config_dir }}/wezterm/appearance.lua"
+        mode: "0644"
+
+    - name: "{{ role_name }} | Copy keybindings config"
+      ansible.builtin.copy:
+        src: "{{ role_path }}/files/keybindings.lua"
+        dest: "{{ config_dir }}/wezterm/keybindings.lua"
+        mode: "0644"
+
+    - name: "{{ role_name }} | Copy mousebindings config"
+      ansible.builtin.copy:
+        src: "{{ role_path }}/files/mousebindings.lua"
+        dest: "{{ config_dir }}/wezterm/mousebindings.lua"
+        mode: "0644"
+
+    - name: "{{ role_name }} | Copy wezterm config"
+      ansible.builtin.copy:
+        src: "{{ role_path }}/files/wezterm.lua"
+        dest: "{{ config_dir }}/wezterm/wezterm.lua"
+        mode: "0644"
+
+    - name: "{{ role_name }} | Ensure default personal/work project directories exist"
+      # Always $HOME/Projects/{Personal,Work} - NOT looped over the
+      # macos_wezterm_personal_path/work_path vars themselves. Those vars
+      # get overridden per host (e.g. group_vars/mac_mini.yml points them
+      # at an external SSD); blindly mkdir -p'ing whatever they resolve to
+      # would silently create a decoy folder under /Volumes/<name>/... if
+      # that drive isn't mounted, masking the real "drive not connected"
+      # problem instead of surfacing it - and could stop the real volume
+      # from mounting at that exact name afterwards. This only guarantees
+      # the portable group_vars/all.yml default actually exists.
+      ansible.builtin.file:
+        path: "{{ ansible_facts['user_dir'] }}/Projects/{{ item }}"
+        state: directory
+        mode: "0755"
+      loop: [Personal, Work]
+
+    - name: "{{ role_name }} | Template workspaces config"
+      # Templated (not copied) - personal/work project paths come from
+      # group_vars (macos_wezterm_personal_path / macos_wezterm_work_path),
+      # not hardcoded, so this repo has no personal filesystem paths
+      # committed in the file itself.
+      ansible.builtin.template:
+        src: workspaces.lua.j2
+        dest: "{{ config_dir }}/wezterm/workspaces.lua"
+        mode: "0644"
+  rescue:
+    - name: "{{ role_name }} | Configuration failed"
+      ansible.builtin.debug:
+        msg: "⚠️  WezTerm configuration failed"
+
+- name: "{{ role_name }} | Checking for Distribution Config: {{ ansible_facts['distribution'] }}"
+  ansible.builtin.stat:
+    path: "{{ role_path }}/tasks/{{ ansible_facts['distribution'] }}.yml"
+  register: distribution_config
+
+- name: "{{ role_name }} | Run distribution tasks"
+  block:
+    - name: "{{ role_name }} | Include distribution tasks: {{ ansible_facts['distribution'] }}"
+      ansible.builtin.include_tasks: "{{ ansible_facts['distribution'] }}.yml"
+  rescue:
+    - name: "{{ role_name }} | Distribution tasks failed"
+      ansible.builtin.debug:
+        msg: "⚠️  {{ role_name }} running distribution tasks encountered errors"
+  when: distribution_config.stat.exists

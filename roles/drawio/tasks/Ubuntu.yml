@@ -1,0 +1,4 @@
+---
+# draw.io publishes a .deb on its GitHub releases page; not wired up via
+# Ansible yet since release URLs/versions change. Install manually if needed:
+# https://github.com/jgraph/drawio-desktop/releases

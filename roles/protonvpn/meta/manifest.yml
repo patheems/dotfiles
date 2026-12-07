@@ -1,0 +1,6 @@
+---
+description: "Proton's VPN client"
+category: "gui-network"
+tags: [protonvpn, proton, vpn, security, gui]
+cleanup_enabled: true
+brew_cask: "protonvpn"

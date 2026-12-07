@@ -1,0 +1,47 @@
+---
+- name: "{{ role_to_cleanup }} | Stop brew service"
+  community.general.homebrew_services:
+    name: "{{ role_config.brew_package }}"
+    state: absent
+  when: role_config.manages_service | default(false)
+  ignore_errors: true
+
+- name: "{{ role_to_cleanup }} | Uninstall brew cask"
+  community.general.homebrew_cask:
+    name: "{{ role_config.brew_cask }}"
+    state: absent
+  when: role_config.brew_cask is defined
+  ignore_errors: true
+
+- name: "{{ role_to_cleanup }} | Uninstall brew package"
+  community.general.homebrew:
+    name: "{{ role_config.brew_package }}"
+    state: absent
+  when: role_config.brew_package is defined
+  ignore_errors: true
+
+- name: "{{ role_to_cleanup }} | Check if tap is used by other roles"
+  set_fact:
+    tap_still_needed: "{{ available_roles
+      | dict2items
+      | selectattr('key', 'ne', role_to_cleanup)
+      | selectattr('value.brew_tap', 'defined')
+      | selectattr('value.brew_tap', 'equalto', role_config.brew_tap)
+      | list
+      | length > 0 }}"
+  when: role_config.brew_tap is defined
+
+- name: "{{ role_to_cleanup }} | Remove brew tap"
+  community.general.homebrew_tap:
+    name: "{{ role_config.brew_tap }}"
+    state: absent
+  when:
+    - role_config.brew_tap is defined
+    - not tap_still_needed
+  ignore_errors: true
+
+- name: "{{ role_to_cleanup }} | Remove mise-managed tool"
+  command: "mise uninstall {{ role_to_cleanup }}"
+  when: role_config.mise_managed | default(false)
+  ignore_errors: true
+  changed_when: true

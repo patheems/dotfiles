@@ -1,0 +1,6 @@
+---
+description: "Menu bar organization tool"
+category: "gui-utilities"
+tags: [bartender, menubar, utilities, gui]
+cleanup_enabled: true
+brew_cask: "bartender"

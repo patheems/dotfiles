@@ -1,0 +1,3 @@
+---
+# Bruno publishes an official snap; not wired up via Ansible yet.
+# Manual install: sudo snap install bruno

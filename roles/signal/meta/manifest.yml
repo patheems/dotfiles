@@ -1,0 +1,7 @@
+---
+description: "Private, encrypted messaging"
+category: "gui-communication"
+tags: [signal, chat, communication, gui]
+cleanup_enabled: true
+brew_cask: "signal"
+apt_package: "signal-desktop"

@@ -1,0 +1,91 @@
+---
+- name: "{{ role_name }} | MacOSX | Finder"
+  block:
+    - name: "{{ role_name }} | MacOSX | Show path bar"
+      community.general.osx_defaults:
+        domain: com.apple.finder
+        key: ShowPathbar
+        type: bool
+        value: true
+
+    - name: "{{ role_name }} | MacOSX | Show status bar"
+      community.general.osx_defaults:
+        domain: com.apple.finder
+        key: ShowStatusBar
+        type: bool
+        value: true
+
+    - name: "{{ role_name }} | MacOSX | New Finder windows open in Documents"
+      community.general.osx_defaults:
+        domain: com.apple.finder
+        key: NewWindowTarget
+        type: string
+        value: "PfLo"
+
+    - name: "{{ role_name }} | MacOSX | New Finder windows target path"
+      community.general.osx_defaults:
+        domain: com.apple.finder
+        key: NewWindowTargetPath
+        type: string
+        value: "file://{{ ansible_facts['user_dir'] }}/Documents/"
+
+    - name: "{{ role_name }} | MacOSX | Disable desktop icons"
+      community.general.osx_defaults:
+        domain: com.apple.finder
+        key: CreateDesktop
+        type: bool
+        value: false
+
+    - name: "{{ role_name }} | MacOSX | Show all filename extensions"
+      community.general.osx_defaults:
+        domain: NSGlobalDomain
+        key: AppleShowAllExtensions
+        type: bool
+        value: true
+
+    - name: "{{ role_name }} | MacOSX | Remove Trash items after 30 days"
+      community.general.osx_defaults:
+        domain: com.apple.finder
+        key: FXRemoveOldTrashItems
+        type: bool
+        value: true
+
+    - name: "{{ role_name }} | MacOSX | Search defaults to current folder"
+      community.general.osx_defaults:
+        domain: com.apple.finder
+        key: FXDefaultSearchScope
+        type: string
+        value: "SCcf"
+
+    - name: "{{ role_name }} | MacOSX | Keep folders on top when sorting"
+      community.general.osx_defaults:
+        domain: com.apple.finder
+        key: _FXSortFoldersFirst
+        type: bool
+        value: true
+
+    - name: "{{ role_name }} | MacOSX | Show hidden files"
+      community.general.osx_defaults:
+        domain: com.apple.finder
+        key: AppleShowAllFiles
+        type: bool
+        value: true
+
+    - name: "{{ role_name }} | MacOSX | Don't write .DS_Store on network drives"
+      community.general.osx_defaults:
+        domain: com.apple.desktopservices
+        key: DSDontWriteNetworkStores
+        type: bool
+        value: true
+
+    - name: "{{ role_name }} | MacOSX | Don't write .DS_Store on USB/external drives"
+      community.general.osx_defaults:
+        domain: com.apple.desktopservices
+        key: DSDontWriteUSBStores
+        type: bool
+        value: true
+  rescue:
+    - name: "{{ role_name }} | MacOSX | Finder configuration failed"
+      ansible.builtin.debug:
+        msg: "⚠️  {{ role_name }} finder configuration failed"
+  tags: [system, finder]

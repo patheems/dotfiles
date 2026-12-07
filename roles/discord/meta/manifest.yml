@@ -1,0 +1,6 @@
+---
+description: "Voice and text chat for gaming and communities"
+category: "gui-communication"
+tags: [discord, chat, communication, gui]
+cleanup_enabled: true
+brew_cask: "discord"

@@ -1,0 +1,6 @@
+---
+description: "FTP/SFTP/S3 browser"
+category: "gui-storage"
+tags: [cyberduck, ftp, s3, storage, gui]
+cleanup_enabled: true
+brew_cask: "cyberduck"

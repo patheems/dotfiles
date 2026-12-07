@@ -1,0 +1,22 @@
+---
+# Oracle ships no arm64 Linux build of VirtualBox (x86_64 only), so on a
+# non-amd64 host the install fails with a generic "no package matching"
+# error - skip cleanly instead.
+- name: "{{ role_name }} | Ubuntu | Install"
+  become: true
+  when: ansible_facts['architecture'] == 'x86_64'
+  block:
+    - name: "{{ role_name }} | Ubuntu | Install virtualbox"
+      ansible.builtin.apt:
+        name: "{{ role_config.apt_package }}"
+        state: present
+        update_cache: true
+  rescue:
+    - name: "{{ role_name }} | Ubuntu | Installation failed"
+      ansible.builtin.debug:
+        msg: "⚠️  {{ role_name }} installation failed"
+
+- name: "{{ role_name }} | Ubuntu | Skip on unsupported architecture"
+  ansible.builtin.debug:
+    msg: "⚠️  {{ role_name }} skipped - VirtualBox has no Linux arm64 build (host architecture: {{ ansible_facts['architecture'] }})"
+  when: ansible_facts['architecture'] != 'x86_64'

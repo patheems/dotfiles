@@ -1,0 +1,179 @@
+---
+# Comprehensive sudo detection for cross-platform compatibility.
+
+- name: "Sudo | Initialize detection variables"
+  ansible.builtin.set_fact:
+    has_sudo: false
+    sudo_method: 'none'
+    sudo_requires_password: true
+    can_install_packages: false
+    sudo_test_command: 'echo "sudo test successful"'
+    detected_package_manager: ''
+    privilege_escalation_available: false
+    sudo_credentials_cached: false
+    become_password_available: false
+    sudo_password_based_available: false
+
+- name: "Sudo | Detect package manager based on OS"
+  block:
+    - name: "Sudo | Set package manager for macOS"
+      ansible.builtin.set_fact:
+        detected_package_manager: brew
+      when:
+        - ansible_facts['distribution'] == 'MacOSX'
+        - ansible_facts['system'] == 'Darwin'
+
+    - name: "Sudo | Set package manager for Ubuntu/Debian"
+      ansible.builtin.set_fact:
+        detected_package_manager: apt
+      when: ansible_facts['distribution'] in ['Ubuntu', 'Debian']
+
+    - name: "Sudo | Verify detected package manager exists"
+      ansible.builtin.command: "which {{ detected_package_manager }}"
+      check_mode: false
+      register: pm_check
+      changed_when: false
+      failed_when: false
+      when: detected_package_manager is defined and detected_package_manager != ''
+
+    - name: "Sudo | Reset package manager if not found"
+      ansible.builtin.set_fact:
+        detected_package_manager: none
+      when:
+        - pm_check is defined
+        - pm_check.rc is defined
+        - pm_check.rc != 0
+
+- name: "Sudo | Test passwordless sudo"
+  block:
+    - name: "Sudo | Test sudo without password"
+      ansible.builtin.command: "sudo -n {{ sudo_test_command }}"
+      check_mode: false
+      register: sudo_nopass_test
+      ignore_errors: true
+      changed_when: false
+      failed_when: false
+      no_log: true
+
+    - name: "Sudo | Set passwordless sudo facts"
+      ansible.builtin.set_fact:
+        has_sudo: true
+        sudo_method: 'sudo'
+        sudo_requires_password: false
+        sudo_credentials_cached: true
+        privilege_escalation_available: true
+      when: sudo_nopass_test.rc == 0
+
+- name: "Sudo | Test sudo with cached credentials"
+  when: not has_sudo
+  block:
+    - name: "Sudo | Check if sudo credentials are cached"
+      ansible.builtin.command: sudo -n -v
+      check_mode: false
+      register: sudo_cached_test
+      ignore_errors: true
+      changed_when: false
+      failed_when: false
+      no_log: true
+
+    - name: "Sudo | Test sudo with potentially cached password"
+      ansible.builtin.command: "sudo -n {{ sudo_test_command }}"
+      check_mode: false
+      register: sudo_cached_exec
+      ignore_errors: true
+      changed_when: false
+      failed_when: false
+      when: sudo_cached_test.rc | default(1) == 0
+      no_log: true
+
+    - name: "Sudo | Set sudo with cached credentials facts"
+      ansible.builtin.set_fact:
+        has_sudo: true
+        sudo_method: 'sudo'
+        sudo_requires_password: true
+        sudo_credentials_cached: true
+        privilege_escalation_available: true
+      when:
+        - sudo_cached_test.rc | default(1) == 0
+        - sudo_cached_exec.rc | default(1) == 0
+
+- name: "Sudo | Detect provided become password"
+  # ansible_become_password/ansible_become_pass/ansible_sudo_pass are never
+  # populated by an interactive `--ask-become-pass` prompt (this repo's
+  # normal flow - bin/install.sh appends --ask-become-pass by default) -
+  # that value lives inside Ansible's become-plugin/connection internals,
+  # not a readable Jinja var, so checking for those vars always reported
+  # false here even when become demonstrably worked later in the same run
+  # (confirmed via a real run's log: ComputerName/HostName/mDNSResponder
+  # become'd tasks all succeeded right after this printed its "no
+  # privilege escalation" warning). Probe reality instead of a var that
+  # can't reflect it: try an actual become'd command and see if it
+  # escalates to root.
+  become: true
+  ansible.builtin.command: id -u
+  check_mode: false
+  register: become_probe
+  changed_when: false
+  failed_when: false
+  ignore_errors: true
+
+- name: "Sudo | Set become password availability"
+  ansible.builtin.set_fact:
+    become_password_available: "{{ (become_probe.rc | default(1) == 0) and (become_probe.stdout | default('') | trim == '0') }}"
+
+- name: "Sudo | Detect password-based sudo availability"
+  when: not has_sudo
+  block:
+    - name: "Sudo | Check sudo binary for password-based escalation"
+      ansible.builtin.command: which sudo
+      check_mode: false
+      register: sudo_binary_check
+      ignore_errors: true
+      changed_when: false
+      failed_when: false
+
+    - name: "Sudo | Record password-based sudo availability"
+      ansible.builtin.set_fact:
+        sudo_password_based_available: true
+      when: sudo_binary_check.rc | default(1) == 0
+
+    - name: "Sudo | Set password-based sudo facts"
+      ansible.builtin.set_fact:
+        has_sudo: true
+        sudo_method: 'sudo'
+        sudo_requires_password: true
+        sudo_credentials_cached: false
+        privilege_escalation_available: true
+      when:
+        - sudo_binary_check.rc | default(1) == 0
+        - become_password_available | default(false) | bool
+
+- name: "Sudo | Determine package installation capability"
+  ansible.builtin.set_fact:
+    can_install_packages: >-
+      {{ (detected_package_manager == 'brew') or
+         (has_sudo and
+          detected_package_manager in ['apt'] and
+          ((not (sudo_requires_password | bool)) or
+           (sudo_credentials_cached | default(false) | bool) or
+           (become_password_available | default(false) | bool))) }}
+
+- name: "Sudo | Warn when sudo password is required"
+  ansible.builtin.debug:
+    msg:
+      - "Sudo is available, but no cached sudo credentials or Ansible become password were detected."
+      - "Package roles will skip privileged installs unless you pre-cache sudo with `sudo -v` or run ansible-playbook with `--ask-become-pass`."
+  when:
+    - sudo_password_based_available | default(false) | bool
+    - sudo_requires_password | bool
+    - not (sudo_credentials_cached | default(false) | bool)
+    - not (become_password_available | default(false) | bool)
+    - detected_package_manager == 'apt'
+
+- name: "Sudo | Warning when no privilege escalation available"
+  ansible.builtin.debug:
+    msg:
+      - "⚠️  WARNING: No privilege escalation method detected!"
+      - "The playbook will continue but some tasks may be skipped."
+      - "Package installation and system modifications will not be possible."
+  when: not has_sudo

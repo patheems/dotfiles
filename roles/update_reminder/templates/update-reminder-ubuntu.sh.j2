@@ -1,0 +1,12 @@
+#!/bin/bash
+# Reminds the logged-in user to run the `update`/`mup` shell aliases
+# (roles/zsh/files/os/Ubuntu/os_functions.zsh, roles/zsh/files/zsh/
+# aliases-common.zsh) rather than running them unattended - a headless
+# `apt upgrade`/`mise up -b` can bump package/tool versions at an
+# unpredictable time with no way to confirm first. Installed as
+# {{ data_dir }}/dotfiles/update-reminder.sh and invoked on a schedule by
+# the dotfiles-updatereminder.timer systemd --user unit - see
+# roles/update_reminder/tasks/Ubuntu.yml.
+set -euo pipefail
+
+notify-send "Dotfiles Update Reminder" "Time to run your dotfiles update: run 'update && mup' in a terminal." --icon=software-update-available --expire-time=300000

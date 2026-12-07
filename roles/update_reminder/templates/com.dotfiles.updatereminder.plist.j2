@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.dotfiles.updatereminder</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>{{ data_dir }}/dotfiles/update-reminder.sh</string>
+    </array>
+    {# StartInterval (rolling "every N seconds since last fire"), not
+       StartCalendarInterval - there's no calendar-field way to express
+       "every N days" that doesn't drift, and StartInterval already
+       persists its next-fire bookkeeping across sleep/reboot. #}
+    <key>StartInterval</key>
+    <integer>{{ (update_reminder_interval_days | int) * 86400 }}</integer>
+    <key>StandardOutPath</key>
+    <string>{{ ansible_facts['user_dir'] }}/Library/Logs/com.dotfiles.updatereminder.log</string>
+    <key>StandardErrorPath</key>
+    <string>{{ ansible_facts['user_dir'] }}/Library/Logs/com.dotfiles.updatereminder.log</string>
+</dict>
+</plist>

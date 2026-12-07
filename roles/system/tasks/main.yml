@@ -1,0 +1,45 @@
+---
+- name: "{{ role_name }} | Checking for Distribution Config: {{ ansible_facts['distribution'] }}"
+  ansible.builtin.stat:
+    path: "{{ role_path }}/tasks/{{ ansible_facts['distribution'] }}.yml"
+  register: distribution_config
+  # Must stay tagged always - see the block below's comment. Without this
+  # tag here too, distribution_config never gets registered under e.g.
+  # --tags wallpaper (this task would be filtered out, only inheriting
+  # role_tags['system'] from playbooks/main.yml's apply:), and the block's
+  # own `when: distribution_config.stat.exists` then errors with
+  # "'distribution_config' is undefined" instead of evaluating - confirmed
+  # empirically, this is exactly what tagging only the nested include_tasks
+  # (and not this prerequisite task) missed.
+  tags: always
+
+- name: "{{ role_name }} | Run distribution tasks"
+  block:
+    - name: "{{ role_name }} | Include distribution tasks: {{ ansible_facts['distribution'] }}"
+      # tags: and apply: MUST be sibling keys on this exact task, not
+      # split across this block and its child - confirmed empirically via
+      # isolated repro. Putting `tags: always` on the wrapping block
+      # instead (so the child inherits it) still lets the include itself
+      # expand, but 'always' then travels into apply:'s propagation too,
+      # not just apply:'s own [system] - every task inside MacOSX.yml (and
+      # everything IT dynamically includes) ends up matching ANY --tags
+      # filter, silently defeating MacOSX.yml's own per-section tags
+      # entirely. With tags:/apply: as siblings on this one task instead:
+      # `tags: always` gates whether *this include* expands regardless of
+      # requested --tags (dynamic include_tasks calls are tag-filtered at
+      # the include statement itself before they ever expand - same
+      # gotcha MacOSX.yml's own header comment documents one level down),
+      # while `apply: tags: [system]` independently and exclusively
+      # governs what propagates into MacOSX.yml's contents - not 'always'.
+      # Mirrors playbooks/main.yml's own always-tagged "Include role
+      # tasks" step, which pairs the two the same way, on the same task.
+      ansible.builtin.include_tasks:
+        file: "{{ ansible_facts['distribution'] }}.yml"
+        apply:
+          tags: [system]
+      tags: always
+  rescue:
+    - name: "{{ role_name }} | Distribution tasks failed"
+      ansible.builtin.debug:
+        msg: "⚠️  {{ role_name }} running distribution tasks encountered errors"
+  when: distribution_config.stat.exists

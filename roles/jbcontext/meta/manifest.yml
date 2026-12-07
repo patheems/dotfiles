@@ -1,0 +1,8 @@
+---
+description: "JetBrains Context CLI (project indexing for AI agents)"
+category: "cli"
+tags: [jetbrains, jbcontext, cli, dev]
+# Installed by JetBrains' own script into ~/.jbcontext, not via brew/apt,
+# so roles/cleanup has no package to remove. Uninstall by hand:
+#   rm -rf ~/.jbcontext ~/.local/bin/jbcontext
+cleanup_enabled: false

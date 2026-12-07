@@ -1,0 +1,7 @@
+---
+description: "GPU-accelerated terminal emulator"
+category: "gui-terminal"
+tags: [wezterm, terminal, emulator, gui]
+cleanup_enabled: true
+brew_cask: "wezterm"
+apt_package: "wezterm"

@@ -1,0 +1,7 @@
+---
+description: "Privacy-focused web browser"
+category: "gui-browser"
+tags: [brave, browser, web, gui]
+cleanup_enabled: true
+brew_cask: "brave-browser"
+apt_package: "brave-browser"

@@ -1,0 +1,5 @@
+---
+# balenaEtcher for Linux only ships as versioned .AppImage/.deb/.rpm
+# downloads from GitHub releases (no apt repo); not wired up via Ansible
+# yet since release URLs/versions change, same as docker-desktop/teamviewer.
+# https://github.com/balena-io/etcher/releases

@@ -1,0 +1,97 @@
+---
+- name: "{{ role_name }} | MacOSX | Lockscreen"
+  become: true
+  block:
+    - name: "{{ role_name }} | MacOSX | Detect hardware model"
+      # system_profiler's human-readable Model Name ("MacBook Pro" / "Mac mini"),
+      # not `sysctl -n hw.model` - that returns an opaque board ID (e.g.
+      # "Mac15,8" on current Apple Silicon hardware) with no "MacBook"
+      # substring to match on post-2022 Macs.
+      ansible.builtin.shell: "system_profiler SPHardwareDataType | awk -F': ' '/Model Name/ {print $2}'"
+      become: false
+      register: macos_hw_model
+      changed_when: false
+      check_mode: false
+
+    - name: "{{ role_name }} | MacOSX | Display sleep (laptop, battery)"
+      ansible.builtin.command:
+        argv: [pmset, -b, displaysleep, "2"]
+      when: "'MacBook' in macos_hw_model.stdout"
+      changed_when: true
+
+    - name: "{{ role_name }} | MacOSX | Display sleep (laptop, charger)"
+      ansible.builtin.command:
+        argv: [pmset, -c, displaysleep, "10"]
+      when: "'MacBook' in macos_hw_model.stdout"
+      changed_when: true
+
+    - name: "{{ role_name }} | MacOSX | Display sleep (desktop)"
+      ansible.builtin.command:
+        argv: [pmset, displaysleep, "10"]
+      when: "'MacBook' not in macos_hw_model.stdout"
+      changed_when: true
+
+    - name: "{{ role_name }} | MacOSX | Require password after sleep"
+      community.general.osx_defaults:
+        domain: com.apple.screensaver
+        key: askForPassword
+        type: int
+        value: 1
+
+    - name: "{{ role_name }} | MacOSX | Require password delay (5 seconds)"
+      community.general.osx_defaults:
+        domain: com.apple.screensaver
+        key: askForPasswordDelay
+        type: int
+        value: 5
+
+    - name: "{{ role_name }} | MacOSX | Get contact phone from Proton Pass"
+      ansible.builtin.command: "pass-cli item view '{{ pp.system.contact_phone }}'"
+      become: false
+      register: pp_contact_phone
+      changed_when: false
+      failed_when: false
+      no_log: true
+      when:
+        - macos_lockscreen_contact_enabled | default(true)
+        - pp_authenticated | default(false)
+
+    - name: "{{ role_name }} | MacOSX | Set macos_contact_phone from vault"
+      ansible.builtin.set_fact:
+        macos_contact_phone: "{{ pp_contact_phone.stdout }}"
+      no_log: true
+      when:
+        - macos_lockscreen_contact_enabled | default(true)
+        - pp_authenticated | default(false)
+        - pp_contact_phone.rc == 0
+
+    - name: "{{ role_name }} | MacOSX | Warning - Proton Pass not authenticated"
+      ansible.builtin.debug:
+        msg: "Lock screen contact message skipped - Proton Pass is installed but not authenticated. Run 'pass-cli login', then rerun with -t system."
+      when:
+        - macos_lockscreen_contact_enabled | default(true)
+        - pp_installed | default(false)
+        - not (pp_authenticated | default(false))
+
+    - name: "{{ role_name }} | MacOSX | Set lock screen contact message"
+      # LoginwindowText is a machine-wide macOS setting - the loginwindow
+      # process (boot/logout/fast-user-switching/sleep-wake unlock screens)
+      # runs before any user context exists, so there's no per-account
+      # equivalent. On a Mac with multiple real user accounts, set
+      # macos_lockscreen_contact_enabled: false in that host's
+      # group_vars/<name>.yml so every account isn't shown your contact info.
+      community.general.osx_defaults:
+        domain: /Library/Preferences/com.apple.loginwindow
+        key: LoginwindowText
+        type: string
+        value: "Contact me at: {{ macos_contact_phone }}"
+      when:
+        - macos_lockscreen_contact_enabled | default(true)
+        - macos_contact_phone is defined
+        - macos_contact_phone != '<CHANGE>'
+        - macos_contact_phone | length > 0
+  rescue:
+    - name: "{{ role_name }} | MacOSX | Lockscreen configuration failed"
+      ansible.builtin.debug:
+        msg: "⚠️  {{ role_name }} lockscreen configuration failed"
+  tags: [system, lockscreen]

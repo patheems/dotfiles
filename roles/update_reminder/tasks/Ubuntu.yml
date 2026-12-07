@@ -1,0 +1,72 @@
+---
+# Schedules a reminder to run the `update`/`mup` alias commands
+# (roles/zsh/files/os/Ubuntu/os_functions.zsh, roles/zsh/files/zsh/
+# aliases-common.zsh) via a systemd --user timer, on the interval set by
+# update_reminder_interval_days (group_vars/all.yml). Deliberately just a
+# notify-send reminder (see update-reminder-ubuntu.sh.j2) rather than
+# running apt/mise unattended - see git history for the unattended
+# root-timer version and why it was replaced.
+#
+# --user, not system - a desktop notification needs the user's own
+# session bus, and since this no longer runs apt (which needed root), the
+# system-level rationale from the old version no longer applies. No
+# `become` anywhere below: this repo runs ansible locally as the target
+# user (see `hosts`), so these tasks already execute in that user's own
+# session.
+- name: "{{ role_name }} | Ubuntu | Update reminder schedule"
+  block:
+    - name: "{{ role_name }} | Ubuntu | Ensure dotfiles data directory exists"
+      ansible.builtin.file:
+        path: "{{ data_dir }}/dotfiles"
+        state: directory
+        mode: "0755"
+
+    - name: "{{ role_name }} | Ubuntu | Template update-reminder script"
+      ansible.builtin.template:
+        src: update-reminder-ubuntu.sh.j2
+        dest: "{{ data_dir }}/dotfiles/update-reminder.sh"
+        mode: "0755"
+
+    - name: "{{ role_name }} | Ubuntu | Ensure systemd --user unit directory exists"
+      ansible.builtin.file:
+        path: "{{ ansible_facts['user_dir'] }}/.config/systemd/user"
+        state: directory
+        mode: "0755"
+
+    - name: "{{ role_name }} | Ubuntu | Template update-reminder systemd --user service"
+      ansible.builtin.template:
+        src: dotfiles-updatereminder.service.j2
+        dest: "{{ ansible_facts['user_dir'] }}/.config/systemd/user/dotfiles-updatereminder.service"
+        mode: "0644"
+
+    - name: "{{ role_name }} | Ubuntu | Template update-reminder systemd --user timer"
+      ansible.builtin.template:
+        src: dotfiles-updatereminder.timer.j2
+        dest: "{{ ansible_facts['user_dir'] }}/.config/systemd/user/dotfiles-updatereminder.timer"
+        mode: "0644"
+
+    - name: "{{ role_name }} | Ubuntu | Reload systemd --user daemon"
+      ansible.builtin.systemd:
+        daemon_reload: true
+        scope: user
+
+    - name: "{{ role_name }} | Ubuntu | Enable and start update-reminder timer"
+      ansible.builtin.systemd:
+        name: dotfiles-updatereminder.timer
+        scope: user
+        enabled: true
+        state: started
+      when: update_reminder_enabled | default(true)
+
+    - name: "{{ role_name }} | Ubuntu | Disable update-reminder timer"
+      ansible.builtin.systemd:
+        name: dotfiles-updatereminder.timer
+        scope: user
+        enabled: false
+        state: stopped
+      when: not (update_reminder_enabled | default(true))
+      ignore_errors: true
+  rescue:
+    - name: "{{ role_name }} | Ubuntu | Update reminder schedule configuration failed"
+      ansible.builtin.debug:
+        msg: "⚠️  {{ role_name }} update reminder schedule configuration failed"

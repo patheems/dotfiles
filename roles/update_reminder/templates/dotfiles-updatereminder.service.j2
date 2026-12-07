@@ -1,0 +1,6 @@
+[Unit]
+Description=Dotfiles update reminder notification
+
+[Service]
+Type=oneshot
+ExecStart={{ data_dir }}/dotfiles/update-reminder.sh

@@ -1,0 +1,81 @@
+---
+- name: "{{ role_name }} | MacOSX | Inputs"
+  block:
+    - name: "{{ role_name }} | MacOSX | Key repeat: initial delay"
+      community.general.osx_defaults:
+        domain: NSGlobalDomain
+        key: InitialKeyRepeat
+        type: int
+        value: 10
+
+    - name: "{{ role_name }} | MacOSX | Key repeat: rate"
+      community.general.osx_defaults:
+        domain: NSGlobalDomain
+        key: KeyRepeat
+        type: int
+        value: 1
+
+    - name: "{{ role_name }} | MacOSX | Disable automatic spelling correction"
+      community.general.osx_defaults:
+        domain: NSGlobalDomain
+        key: NSAutomaticSpellingCorrectionEnabled
+        type: bool
+        value: false
+
+    - name: "{{ role_name }} | MacOSX | Disable automatic capitalization"
+      community.general.osx_defaults:
+        domain: NSGlobalDomain
+        key: NSAutomaticCapitalizationEnabled
+        type: bool
+        value: false
+
+    - name: "{{ role_name }} | MacOSX | Disable automatic dash substitution"
+      community.general.osx_defaults:
+        domain: NSGlobalDomain
+        key: NSAutomaticDashSubstitutionEnabled
+        type: bool
+        value: false
+
+    - name: "{{ role_name }} | MacOSX | Disable automatic quote substitution"
+      community.general.osx_defaults:
+        domain: NSGlobalDomain
+        key: NSAutomaticQuoteSubstitutionEnabled
+        type: bool
+        value: false
+
+    - name: "{{ role_name }} | MacOSX | Mouse tracking speed"
+      community.general.osx_defaults:
+        domain: NSGlobalDomain
+        key: com.apple.mouse.scaling
+        type: float
+        value: "{{ macos_mouse_scaling | default(3.5) }}"
+
+    - name: "{{ role_name }} | MacOSX | Trackpad tracking speed"
+      community.general.osx_defaults:
+        domain: NSGlobalDomain
+        key: com.apple.trackpad.scaling
+        type: float
+        value: "{{ macos_trackpad_scaling | default(3.0) }}"
+
+    - name: "{{ role_name }} | MacOSX | Disable natural scrolling"
+      community.general.osx_defaults:
+        domain: NSGlobalDomain
+        key: com.apple.swipescrolldirection
+        type: bool
+        value: false
+
+    - name: "{{ role_name }} | MacOSX | Tap to click"
+      community.general.osx_defaults:
+        domain: com.apple.driver.AppleBluetoothMultitouch.trackpad
+        key: Clicking
+        # macOS stores this key as int (0/1), not bool - osx_defaults
+        # refuses to write with a mismatched type ("Type mismatch. Type in
+        # defaults: int"), confirmed on a fresh macOS install where the key
+        # already exists as int before any user interaction.
+        type: int
+        value: 1
+  rescue:
+    - name: "{{ role_name }} | MacOSX | Inputs configuration failed"
+      ansible.builtin.debug:
+        msg: "⚠️  {{ role_name }} inputs configuration failed"
+  tags: [system, inputs]

@@ -1,0 +1,6 @@
+---
+description: "Display management and brightness control"
+category: "gui-utilities"
+tags: [betterdisplay, display, monitor, gui]
+cleanup_enabled: true
+brew_cask: "betterdisplay"

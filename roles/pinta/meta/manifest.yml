@@ -1,0 +1,6 @@
+---
+description: "Free, open-source painting and image editing program"
+category: "gui-productivity"
+tags: [pinta, image-editing, graphics, gui]
+cleanup_enabled: true
+brew_cask: "pinta"

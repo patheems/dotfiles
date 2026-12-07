@@ -1,0 +1,40 @@
+---
+- name: "{{ role_name }} | MacOSX | Install"
+  block:
+    - name: "{{ role_name }} | MacOSX | Install betterdisplay"
+      community.general.homebrew_cask:
+        name: "{{ role_config.brew_cask }}"
+        state: present
+  rescue:
+    - name: "{{ role_name }} | MacOSX | Installation failed"
+      ansible.builtin.debug:
+        msg: "⚠️  {{ role_name }} installation failed"
+
+- name: "{{ role_name }} | MacOSX | Import settings"
+  block:
+    - name: "{{ role_name }} | MacOSX | Check for exported settings"
+      ansible.builtin.stat:
+        path: "{{ role_path }}/files/BetterDisplay.plist"
+      register: betterdisplay_settings
+
+    # Import overrides app settings and must run while BetterDisplay is closed.
+    - name: "{{ role_name }} | MacOSX | Quit BetterDisplay before import"
+      ansible.builtin.command:
+        argv: [osascript, -e, 'quit app "BetterDisplay"']
+      when: betterdisplay_settings.stat.exists
+      changed_when: true
+      failed_when: false
+
+    - name: "{{ role_name }} | MacOSX | Import BetterDisplay settings"
+      ansible.builtin.command:
+        argv:
+          - defaults
+          - import
+          - pro.betterdisplay.BetterDisplay
+          - "{{ role_path }}/files/BetterDisplay.plist"
+      when: betterdisplay_settings.stat.exists
+      changed_when: true
+  rescue:
+    - name: "{{ role_name }} | MacOSX | Import settings failed"
+      ansible.builtin.debug:
+        msg: "⚠️  {{ role_name }} import settings failed"

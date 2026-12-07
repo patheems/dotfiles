@@ -1,0 +1,6 @@
+---
+description: "Desktop client for Proton Pass"
+category: "security"
+tags: [protonpass, proton, secrets, security, gui]
+cleanup_enabled: true
+brew_cask: "proton-pass"

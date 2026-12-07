@@ -1,0 +1,6 @@
+---
+description: "Controller for Insta360 webcams"
+category: "gui-utilities"
+tags: [insta360, webcam, camera, gui]
+cleanup_enabled: true
+brew_cask: "insta360-link-controller"

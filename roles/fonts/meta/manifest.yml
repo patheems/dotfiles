@@ -1,0 +1,9 @@
+---
+description: "Developer fonts (Nerd Fonts)"
+category: "fonts"
+tags: [fonts, nerd-fonts, hack, jetbrains, symbols]
+cleanup_enabled: true
+brew_cask:
+  - "font-hack-nerd-font"
+  - "font-jetbrains-mono-nerd-font"
+  - "font-symbols-only-nerd-font"

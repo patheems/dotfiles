@@ -1,0 +1,30 @@
+---
+- name: "{{ role_name }} | MacOSX | Desktop icon arrangement"
+  block:
+    # Not fully idempotent: PlistBuddy "Set" fails if Finder has never
+    # written this key path yet. Matches the original script's behavior;
+    # failures here are swallowed rather than treated as fatal.
+    - name: "{{ role_name }} | MacOSX | Snap desktop icons to grid"
+      ansible.builtin.command:
+        argv:
+          - /usr/libexec/PlistBuddy
+          - -c
+          - "Set :DesktopViewSettings:IconViewSettings:arrangeBy grid"
+          - "{{ ansible_facts['user_dir'] }}/Library/Preferences/com.apple.finder.plist"
+      changed_when: true
+      failed_when: false
+
+    - name: "{{ role_name }} | MacOSX | Snap Finder window icons to grid"
+      ansible.builtin.command:
+        argv:
+          - /usr/libexec/PlistBuddy
+          - -c
+          - "Set :StandardViewSettings:IconViewSettings:arrangeBy grid"
+          - "{{ ansible_facts['user_dir'] }}/Library/Preferences/com.apple.finder.plist"
+      changed_when: true
+      failed_when: false
+  rescue:
+    - name: "{{ role_name }} | MacOSX | Desktop icon arrangement failed"
+      ansible.builtin.debug:
+        msg: "⚠️  {{ role_name }} desktop icon arrangement failed"
+  tags: [system, desktop]

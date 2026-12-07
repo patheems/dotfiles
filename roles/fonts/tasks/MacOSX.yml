@@ -1,0 +1,12 @@
+---
+- name: "{{ role_name }} | MacOSX | Install"
+  block:
+    - name: "{{ role_name }} | MacOSX | Install nerd fonts"
+      community.general.homebrew_cask:
+        name: "{{ item }}"
+        state: present
+      loop: "{{ role_config.brew_cask }}"
+  rescue:
+    - name: "{{ role_name }} | MacOSX | Installation failed"
+      ansible.builtin.debug:
+        msg: "⚠️  {{ role_name }} installation failed"

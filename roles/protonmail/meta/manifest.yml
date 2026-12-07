@@ -1,0 +1,6 @@
+---
+description: "Client for Proton Mail and Proton Calendar"
+category: "gui-communication"
+tags: [protonmail, proton, mail, email, calendar, gui]
+cleanup_enabled: true
+brew_cask: "proton-mail"

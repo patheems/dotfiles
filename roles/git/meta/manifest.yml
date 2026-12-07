@@ -1,0 +1,6 @@
+---
+description: "Distributed version control system"
+category: "core"
+tags: [git, vcs, core]
+cleanup_enabled: false
+brew_package: "git"

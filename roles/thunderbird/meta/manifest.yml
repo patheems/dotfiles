@@ -1,0 +1,7 @@
+---
+description: "Email, calendar, and contacts client by Mozilla"
+category: "gui-productivity"
+tags: [thunderbird, email, mozilla, gui]
+cleanup_enabled: true
+brew_cask: "thunderbird"
+apt_package: "thunderbird"

@@ -1,0 +1,165 @@
+-- Workspace setup and configuration
+-- Generated from group_vars (macos_wezterm_{clients,work,personal}_path) -
+-- edit those, not this rendered output, to change the project paths.
+local wezterm = require 'wezterm'
+local mux = wezterm.mux
+local M = {}
+
+-- True when dir exists and holds at least one non-hidden entry (a client
+-- folder). wezterm.read_dir is async, so this only works when called from
+-- wezterm.lua's top level (via M.init) - inside a require'd module's body
+-- it fails with "attempt to yield across a C-call boundary".
+local function has_entries(dir)
+  local ok, entries = pcall(wezterm.read_dir, dir)
+  if not ok then
+    return false
+  end
+  for _, entry in ipairs(entries) do
+    if not entry:match('[/\\]%.[^/\\]*$') then
+      return true
+    end
+  end
+  return false
+end
+
+-- Workspace definitions (order = ALT+1..9 keybindings). 'clients' is
+-- prepended by M.init() when its directory has at least one client folder.
+local workspaces = {
+  {
+    name = 'work',
+    path = '{{ macos_wezterm_work_path }}',
+    default = true,  -- Set which workspace is the default
+  },
+  {
+    name = 'personal',
+    path = '{{ macos_wezterm_personal_path }}',
+  },
+  {
+    name = 'agents',
+    path = wezterm.home_dir,
+    agent = true,  -- Launch herdr instead of the lazygit/btop layout
+  },
+  {
+    name = 'worktrunk',
+    path = wezterm.home_dir,
+    worktrunk = true,  -- Launch wt instead of the lazygit/btop layout
+  },
+}
+
+-- Call from wezterm.lua's top level, before requiring 'keybindings'.
+local initialized = false
+function M.init()
+  if initialized then
+    return
+  end
+  initialized = true
+  local clients_path = '{{ macos_wezterm_clients_path }}'
+  if has_entries(clients_path) then
+    table.insert(workspaces, 1, {
+      name = 'clients',
+      path = clients_path,
+    })
+  end
+end
+
+-- Helper function to get the default workspace
+local function get_default_workspace()
+  for _, ws in ipairs(workspaces) do
+    if ws.default then
+      return ws
+    end
+  end
+  return workspaces[1]  -- Fallback to first workspace if none marked as default
+end
+
+-- Helper function to get workspace by name
+local function get_workspace_by_name(name)
+  for _, ws in ipairs(workspaces) do
+    if ws.name == name then
+      return ws
+    end
+  end
+  return nil
+end
+
+-- Helper function to create a workspace with the specified layout
+local function create_workspace(name, base_dir, prj1_dir, prj2_dir, width, height, x, y, args)
+  -- Create the window for workspace
+  local tab, prj1_pane, window = mux.spawn_window {
+    workspace = name,
+    cwd = prj1_dir,
+    args = args,
+  }
+
+  -- Set window size to 80% of screen
+  window:gui_window():set_inner_size(width, height)
+
+  -- Center the window
+  window:gui_window():set_position(x, y)
+
+  -- Split horizontally to create top and bottom rows first
+  local bottom_left_pane = prj1_pane:split {
+    direction = 'Bottom',
+    size = 0.5,
+    cwd = prj2_dir,
+  }
+
+  -- Now split the top pane (PRJ1) to create LAZYGIT on the right
+  local lazygit_pane = prj1_pane:split {
+    direction = 'Right',
+    size = 0.5,
+    cwd = prj1_dir,
+  }
+  lazygit_pane:send_text('lazygit\n')
+
+  -- Split the bottom pane 70/30 with btop on the right
+  local btop_pane = bottom_left_pane:split {
+    direction = 'Right',
+    size = 0.3,
+    cwd = base_dir,
+  }
+  btop_pane:send_text('btop\n')
+
+  return window
+end
+
+-- Setup function called on gui-startup
+function M.setup(cmd)
+  local args = {}
+  if cmd then
+    args = cmd.args
+  end
+
+  -- Get screen dimensions and calculate 80%
+  local screen = wezterm.gui.screens().active
+  local width = math.floor(screen.width * 0.8)
+  local height = math.floor(screen.height * 0.8)
+
+  -- Calculate centered position
+  local x = math.floor((screen.width - width) / 2)
+  local y = math.floor((screen.height - height) / 2)
+
+  -- Create the default workspace
+  local default_ws = get_default_workspace()
+
+  create_workspace(
+    default_ws.name,
+    default_ws.path,
+    default_ws.path,
+    default_ws.path,
+    width,
+    height,
+    x,
+    y,
+    args
+  )
+
+  -- Start in the default workspace
+  mux.set_active_workspace(default_ws.name)
+end
+
+-- Export workspaces for use in keybindings
+M.workspaces = workspaces
+M.get_workspace_by_name = get_workspace_by_name
+
+return M

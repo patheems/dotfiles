@@ -1,0 +1,16 @@
+[Unit]
+Description=Run dotfiles-updatereminder.service every {{ update_reminder_interval_days }} day(s)
+
+[Timer]
+OnStartupSec=10min
+{# Rolling interval since the unit last activated - same rationale as the
+   plist's StartInterval on the macOS side (roles/update_reminder/templates/
+   com.dotfiles.updatereminder.plist.j2). Persistent=true catches up a
+   missed run if the user session wasn't active when it would have fired.
+   OnStartupSec (not OnBootSec) - this is a systemd --user unit, which
+   starts on login/session-start rather than boot. #}
+OnUnitActiveSec={{ update_reminder_interval_days }}d
+Persistent=true
+
+[Install]
+WantedBy=timers.target

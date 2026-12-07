@@ -1,0 +1,66 @@
+---
+# Each section lives in its own tasks/defaults/<name>.yml file; this file
+# just wires them up. Tags are repeated on each include line (not only
+# inside the included file) because dynamic include_tasks calls are
+# tag-filtered at the include statement itself before they ever expand -
+# see playbooks/main.yml's "Include role tasks" comment for the same gotcha.
+
+- name: "{{ role_name }} | MacOSX | Include appearance tasks"
+  ansible.builtin.include_tasks: defaults/appearance.yml
+  tags: [system, appearance]
+
+- name: "{{ role_name }} | MacOSX | Include dock tasks"
+  ansible.builtin.include_tasks: defaults/dock.yml
+  tags: [system, dock]
+
+- name: "{{ role_name }} | MacOSX | Include finder tasks"
+  ansible.builtin.include_tasks: defaults/finder.yml
+  tags: [system, finder]
+
+- name: "{{ role_name }} | MacOSX | Include inputs tasks"
+  ansible.builtin.include_tasks: defaults/inputs.yml
+  tags: [system, inputs]
+
+- name: "{{ role_name }} | MacOSX | Include lockscreen tasks"
+  ansible.builtin.include_tasks: defaults/lockscreen.yml
+  tags: [system, lockscreen]
+
+- name: "{{ role_name }} | MacOSX | Include screenshot tasks"
+  ansible.builtin.include_tasks: defaults/screenshots.yml
+  tags: [system, screenshot]
+
+- name: "{{ role_name }} | MacOSX | Include sound tasks"
+  ansible.builtin.include_tasks: defaults/sound.yml
+  tags: [system, sound]
+
+- name: "{{ role_name }} | MacOSX | Include battery tasks"
+  ansible.builtin.include_tasks: defaults/battery.yml
+  tags: [system, battery]
+
+- name: "{{ role_name }} | MacOSX | Include system identity tasks"
+  ansible.builtin.include_tasks: defaults/identity.yml
+  tags: [system, identity]
+
+- name: "{{ role_name }} | MacOSX | Include accessibility tasks"
+  ansible.builtin.include_tasks: defaults/accessibility.yml
+  tags: [system, accessibility]
+
+- name: "{{ role_name }} | MacOSX | Include desktop icon arrangement tasks"
+  ansible.builtin.include_tasks: defaults/desktop.yml
+  tags: [system, desktop]
+
+- name: "{{ role_name }} | MacOSX | Include Terminal.app profile tasks"
+  ansible.builtin.include_tasks: defaults/terminal.yml
+  # terminal_app, not terminal - "terminal" is also the category tag every
+  # terminal-emulator role's meta/manifest.yml carries (e.g. wezterm), so
+  # `--tags terminal` would pull those roles in too. See terminal.yml's own
+  # tag for the matching rename.
+  tags: [system, terminal_app]
+
+- name: "{{ role_name }} | MacOSX | Include wallpaper schedule tasks"
+  ansible.builtin.include_tasks: defaults/wallpaper.yml
+  tags: [system, wallpaper]
+
+- name: "{{ role_name }} | MacOSX | Include user tasks"
+  ansible.builtin.include_tasks: defaults/user.yml
+  tags: [system, fast_user_switching, profile_picture]

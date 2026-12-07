@@ -1,0 +1,6 @@
+---
+description: "Meet, chat, call, and collaborate"
+category: "gui-communication"
+tags: [teams, microsoft, chat, video, gui]
+cleanup_enabled: true
+brew_cask: "microsoft-teams"

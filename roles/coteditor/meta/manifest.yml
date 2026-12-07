@@ -1,0 +1,6 @@
+---
+description: "Plain-text editor for web pages and code"
+category: "gui-productivity"
+tags: [coteditor, editor, text, gui]
+cleanup_enabled: true
+brew_cask: "coteditor"

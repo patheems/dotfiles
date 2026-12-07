@@ -1,0 +1,132 @@
+{
+  "respectGitignore": true,
+  "env": {
+    "DISABLE_TELEMETRY": "1",
+    "DISABLE_ERROR_REPORTING": "1",
+    "DISABLE_BUG_COMMAND": "1",
+    "CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR": "1"
+  },
+  "permissions": {
+    "allow": [
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Bash(git show:*)",
+      "Bash(git branch:*)",
+      "Bash(gh:*)",
+      "Bash(brew:*)",
+      "Bash(mise:*)",
+      "Bash(ansible:*)",
+      "Bash(ansible-playbook:*)",
+      "Bash(ansible-galaxy:*)",
+      "Bash(docker:*)",
+      "Bash(find:*)",
+      "Bash(ls:*)",
+      "Bash(cat:*)",
+      "Bash(grep:*)",
+      "Bash(rg:*)",
+      "Bash(jq:*)",
+      "Bash(yq:*)",
+      "Read(~/.claude/**)",
+      "Bash(jbcontext search:*)",
+      "Bash(jbcontext status:*)"
+    ],
+    "deny": [
+      "Bash(sudo:*)",
+      "Bash(su:*)",
+      "Bash(passwd:*)",
+      "Bash(shutdown:*)",
+      "Bash(reboot:*)",
+      "Bash(halt:*)",
+      "Bash(poweroff:*)",
+      "Bash(systemctl reboot)",
+      "Bash(systemctl poweroff)",
+      "Bash(systemctl halt)",
+      "Bash(rm -rf /)",
+      "Bash(rm -rf /*)",
+      "Bash(dd if=/dev/zero of=/dev/*)",
+      "Bash(mkfs:*)",
+      "Bash(fdisk:*)",
+      "Bash(parted:*)",
+      "Read(./.env*)",
+      "Read(./secrets/**)",
+      "Read(./**/credentials*)",
+      "Read(./**/.aws/**)",
+      "Read(./**/.ssh/**)",
+      "Read(./**/id_rsa*)",
+      "Read(./**/id_ed25519*)",
+      "Read(./**/*.pem)",
+      "Read(./**/*.key)",
+      "Read(./**/password*)",
+      "Read(./**/token*)",
+      "Read(./**/proton-pass-cli/**)",
+      "Read(./**/Proton/VPN/**)",
+      "Edit(./.env*)",
+      "Edit(./secrets/**)",
+      "Edit(./**/credentials*)",
+      "Edit(./**/.aws/**)",
+      "Edit(./**/.ssh/**)",
+      "Edit(./**/*.pem)",
+      "Edit(./**/*.key)",
+      "Bash(chmod 777:*)",
+      "Bash(chown root:*)"
+    ]
+  },
+  "model": "opus",
+  "statusLine": {
+    "type": "command",
+    "command": "~/.claude/scripts/statusline.sh"
+  },
+  "modelSettings": {
+    "claude-opus-5": {
+      "effortLevel": "high"
+    },
+    "claude-opus-5-5": {
+      "effortLevel": "medium"
+    }
+  },
+  "tui": "fullscreen",
+  "theme": "dark",
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v jbcontext >/dev/null 2>&1 && jbcontext index --silent --only-incremental || true",
+            "async": true
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v jbcontext >/dev/null 2>&1 && jbcontext index --silent --only-incremental || true",
+            "async": true
+          },
+          {
+            "type": "command",
+            "command": "command -v jbcontext >/dev/null 2>&1 && jbcontext __session-end || true",
+            "async": true
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v jbcontext >/dev/null 2>&1 && jbcontext hook user-prompt-submit --mode prefetch || true",
+            "timeout": 180
+          }
+        ]
+      }
+    ]
+  }
+}

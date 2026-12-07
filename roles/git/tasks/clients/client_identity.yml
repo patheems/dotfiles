@@ -1,0 +1,32 @@
+---
+# Included once per entry in git_clients (see group_vars/all.yml). `item`
+# is the current client: { slug, directory, email_ref, signing_key_ref }.
+
+- name: "Proton Pass | Get [{{ item.slug }}] email"
+  ansible.builtin.command: "pass-cli item view '{{ item.email_ref }}'"
+  register: pp_client_email
+  changed_when: false
+  failed_when: false
+  when: pp_authenticated | default(false)
+
+- name: "Proton Pass | Get [{{ item.slug }}] signing key"
+  ansible.builtin.command: "pass-cli item view '{{ item.signing_key_ref }}/public_key'"
+  register: pp_client_signing_key
+  changed_when: false
+  failed_when: false
+  when:
+    - pp_authenticated | default(false)
+    - item.signing_key_ref is defined
+    - item.signing_key_ref
+
+- name: "Git | Template [{{ item.slug }}] gitconfig"
+  ansible.builtin.template:
+    src: gitconfig_client.cfg.j2
+    dest: "{{ ansible_facts['user_dir'] }}/.gitconfig_client_{{ item.slug }}"
+    mode: "0644"
+
+- name: "Git | Set includeIf for [{{ item.slug }}]"
+  community.general.git_config:
+    name: "includeIf.gitdir:{{ item.directory }}.path"
+    scope: global
+    value: "~/.gitconfig_client_{{ item.slug }}"

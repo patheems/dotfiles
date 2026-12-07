@@ -1,0 +1,45 @@
+---
+# Ubuntu's default apt repos ship syncthing versions that lag the upstream
+# GitHub releases by months - use the official repo (https://apt.syncthing.net/)
+# instead, same steps as https://apt.syncthing.net/'s own instructions.
+- name: "{{ role_name }} | Ubuntu | Install"
+  become: true
+  block:
+    - name: "{{ role_name }} | Ubuntu | Ensure keyrings directory exists"
+      ansible.builtin.file:
+        path: /etc/apt/keyrings
+        state: directory
+        mode: "0755"
+
+    - name: "{{ role_name }} | Ubuntu | Add Syncthing release signing key"
+      ansible.builtin.get_url:
+        url: https://syncthing.net/release-key.gpg
+        dest: /etc/apt/keyrings/syncthing-archive-keyring.gpg
+        mode: "0644"
+
+    - name: "{{ role_name }} | Ubuntu | Add Syncthing apt repository"
+      ansible.builtin.apt_repository:
+        repo: "deb [signed-by=/etc/apt/keyrings/syncthing-archive-keyring.gpg] https://apt.syncthing.net/ syncthing stable"
+        filename: syncthing
+        state: present
+
+    - name: "{{ role_name }} | Ubuntu | Install syncthing"
+      ansible.builtin.apt:
+        name: "{{ role_config.apt_package }}"
+        state: present
+        update_cache: true
+
+    # The Debian package ships a system-level syncthing@.service template
+    # (its unit sets User=%i), so enabling the per-user instance runs it
+    # under this user's UID without an active login session or
+    # `loginctl enable-linger` - unlike a systemd --user unit.
+    - name: "{{ role_name }} | Ubuntu | Enable and start syncthing service"
+      ansible.builtin.systemd:
+        name: "{{ role_config.apt_package }}@{{ ansible_facts['user_id'] }}"
+        enabled: true
+        state: started
+        daemon_reload: true
+  rescue:
+    - name: "{{ role_name }} | Ubuntu | Installation failed"
+      ansible.builtin.debug:
+        msg: "⚠️  {{ role_name }} installation failed"

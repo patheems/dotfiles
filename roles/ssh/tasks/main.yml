@@ -1,0 +1,72 @@
+---
+- name: "{{ role_name }} | Ensure .ssh directory exists"
+  ansible.builtin.file:
+    path: "{{ ansible_facts['user_dir'] }}/.ssh"
+    state: directory
+    mode: "0700"
+
+- name: "{{ role_name }} | Initialize SSH key list"
+  ansible.builtin.set_fact:
+    ssh_key_items: []
+
+- name: "{{ role_name }} | Build configured SSH key list"
+  # pp.ssh is keyed by service (github, digitalocean, aws, azure, ...), each
+  # holding one or more named groups (personal, work, ...) of {name,
+  # vault_path} items - flatten every service/group down to one list so the
+  # deploy/load tasks below don't need to know which services exist.
+  ansible.builtin.set_fact:
+    ssh_key_items: >-
+      {{
+        ssh_key_items +
+        ((((pp | default({})).ssh | default({}))[item] | default({}))
+        | dict2items
+        | map(attribute='value')
+        | flatten)
+      }}
+  loop: "{{ (pp | default({})).ssh | default({}) | list }}"
+  loop_control:
+    label: "{{ item }}"
+
+- name: "{{ role_name }} | Deploy public keys from Proton Pass"
+  when:
+    - pp_authenticated | default(false)
+    - ssh_key_items | length > 0
+  block:
+    - name: "{{ role_name }} | Get public key"
+      ansible.builtin.command: "pass-cli item view '{{ item.vault_path }}/public_key'"
+      register: pp_public_key
+      changed_when: false
+      failed_when: false
+      loop: "{{ ssh_key_items }}"
+      loop_control:
+        label: "{{ item.name }}"
+
+    - name: "{{ role_name }} | Deploy public keys"
+      ansible.builtin.copy:
+        dest: "{{ ansible_facts['user_dir'] }}/.ssh/{{ item.item.name }}.pub"
+        content: "{{ item.stdout }}\n"
+        mode: "0644"
+      loop: "{{ pp_public_key.results }}"
+      loop_control:
+        label: "{{ item.item.name }}"
+      when: item.rc == 0
+
+- name: "{{ role_name }} | Load SSH keys from Proton Pass into ssh-agent"
+  ansible.builtin.command: pass-cli ssh-agent load
+  changed_when: true
+  failed_when: false
+  when:
+    - pp_authenticated | default(false)
+    - ssh_key_items | length > 0
+
+- name: "{{ role_name }} | Warning - Proton Pass not installed"
+  ansible.builtin.debug:
+    msg: "SSH key deployment skipped - Proton Pass CLI is not installed. Install it via ./bin/install.sh, then rerun with -t ssh."
+  when: not (pp_installed | default(false))
+
+- name: "{{ role_name }} | Warning - Proton Pass not authenticated"
+  ansible.builtin.debug:
+    msg: "SSH key deployment skipped - Proton Pass is installed but not authenticated. Run 'pass-cli login', then rerun with -t ssh."
+  when:
+    - pp_installed | default(false)
+    - not (pp_authenticated | default(false))

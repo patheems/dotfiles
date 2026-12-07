@@ -1,0 +1,46 @@
+---
+- name: "{{ role_name }} | Checking for Distribution Config: {{ ansible_facts['distribution'] }}"
+  ansible.builtin.stat:
+    path: "{{ role_path }}/tasks/{{ ansible_facts['distribution'] }}.yml"
+  register: distribution_config
+
+- name: "{{ role_name }} | Run distribution tasks"
+  block:
+    - name: "{{ role_name }} | Include distribution tasks: {{ ansible_facts['distribution'] }}"
+      ansible.builtin.include_tasks: "{{ ansible_facts['distribution'] }}.yml"
+  rescue:
+    - name: "{{ role_name }} | Distribution tasks failed"
+      ansible.builtin.debug:
+        msg: "⚠️  {{ role_name }} running distribution tasks encountered errors"
+  when: distribution_config.stat.exists
+
+- name: "{{ role_name }} | Configure mc"
+  block:
+    - name: "{{ role_name }} | Ensure mc config directory"
+      ansible.builtin.file:
+        path: "{{ config_dir }}/mc"
+        state: directory
+        mode: "0755"
+
+    - name: "{{ role_name }} | Ensure mc skins directory"
+      ansible.builtin.file:
+        path: "{{ data_dir }}/mc/skins"
+        state: directory
+        mode: "0755"
+
+    - name: "{{ role_name }} | Copy ini file"
+      ansible.builtin.copy:
+        src: "{{ role_path }}/files/ini"
+        dest: "{{ config_dir }}/mc/ini"
+        mode: "0644"
+
+    - name: "{{ role_name }} | Copy skins file"
+      ansible.builtin.copy:
+        src: "{{ role_path }}/files/skins/catppuccin.ini"
+        dest: "{{ data_dir }}/mc/skins/catppuccin.ini"
+        mode: "0644"
+
+  rescue:
+    - name: "{{ role_name }} | mc configuration failed"
+      ansible.builtin.debug:
+        msg: "⚠️  mc configuration encountered errors"

@@ -1,0 +1,357 @@
+---
+description: "Polyglot runtime manager"
+category: "runtime"
+tags: [mise, runtime]
+# Guarded: uninstalling mise doesn't just remove one tool,
+# it breaks PATH/shim management for all tools listed in
+# mise_managed_tools below at once.
+cleanup_enabled: false
+brew_package: "mise"
+# Role will also deploy .mise.toml
+
+# Tools mise manages. This is the single source of truth for both
+# `dotfiles --uninstall`'s cleanup catalog AND the rendered
+# ~/.config/mise/config.toml (roles/mise/templates/config.toml.j2 loops over
+# this same list) - there is no separate config.toml to keep in sync by hand.
+# `mise_section` groups tools under the template's fixed section headers
+# (CLI Utilities / Shell Tools / Cloud Tools / Development Tools) - it's a
+# separate field from `category` because the grouping the config file reads
+# best in doesn't always match the tag/category taxonomy (e.g. `lazygit`/
+# `make` are category "dev" but read better under CLI Utilities; `docker-cli`/
+# `podman` are category "containers" but sit under Cloud Tools).
+# `mise_version` is what mise installs - "latest" unless pinned.
+#
+# `python` is guarded with cleanup_enabled: false (not omitted from this
+# list) - AGENTS.md explicitly protects it ("Uninstall flows must not remove
+# critical system dependencies such as git, ansible or system python"), same
+# mechanism already used below for `starship`/`zoxide`.
+#
+# `ansible` and `git` themselves are not mise-managed in this repo (installed
+# by bin/install.sh / roles/git respectively), so they're not candidates here.
+#
+# herdr, eza, and starship also have their own roles/<name>/ directory, but
+# those only deploy each tool's app config file (config.toml/config.yml/
+# starship.toml) - the binary itself is mise-managed, so their cleanup entry
+# belongs here, not in a competing roles/<name>/meta/manifest.yml.
+mise_managed_tools:
+  - name: bat
+    description: "Modern cat replacement with syntax highlighting"
+    category: "cli"
+    tags: [bat, cat, cli]
+    mise_section: "CLI Utilities"
+    mise_version: "latest"
+  - name: btop
+    description: "Resource monitor with beautiful TUI"
+    category: "cli"
+    tags: [btop, monitor, system, cli]
+    mise_section: "CLI Utilities"
+    mise_version: "latest"
+    # aqua:aristocratos/btop declares supported_envs: [linux] only, and
+    # upstream ships zero darwin release assets (confirmed against the
+    # GitHub releases API) - there is no mise-installable build for macOS,
+    # even by forcing arch (unlike podman-tui below). Skipped from the
+    # rendered config.toml on macOS; roles/mise/tasks/MacOSX.yml installs it
+    # via Homebrew instead. Still mise-managed on Linux, where it works.
+    mise_skip_on_macos: true
+  - name: curlie
+    description: "Power of curl with ease of httpie"
+    category: "network"
+    tags: [curlie, curl, http, network]
+    mise_section: "CLI Utilities"
+    mise_version: "latest"
+  - name: fzf
+    description: "Command-line fuzzy finder"
+    category: "cli"
+    tags: [fzf, fuzzy, finder, cli]
+    mise_section: "CLI Utilities"
+    mise_version: "latest"
+  - name: herdr
+    description: "Agent multiplexer that lives in your terminal"
+    category: "cli"
+    tags: [herdr, terminal, agents, cli]
+    mise_section: "CLI Utilities"
+    # postinstall refreshes the Claude Code skill whenever mise installs a
+    # new herdr version (e.g. via `mup`), keeping it in sync with the binary.
+    # `|| true` because a failing postinstall fails the whole install.
+    mise_version:
+      version: "latest"
+      postinstall: 'mkdir -p "$HOME/.claude/skills/herdr" && herdr --skill > "$HOME/.claude/skills/herdr/SKILL.md" || true'
+  - name: jq
+    description: "Lightweight and flexible command-line JSON processor"
+    category: "cli"
+    tags: [jq, json, cli]
+    mise_section: "CLI Utilities"
+    mise_version: "latest"
+  - name: lazygit
+    description: "Simple terminal UI for git commands"
+    category: "dev"
+    tags: [lazygit, git, tui, dev]
+    mise_section: "CLI Utilities"
+    mise_version: "latest"
+  - name: make
+    description: "Build automation tool"
+    category: "dev"
+    tags: [make, build, dev]
+    mise_section: "CLI Utilities"
+    mise_version: "latest"
+  - name: mas
+    description: "Command-line interface for Mac App Store"
+    category: "utilities"
+    tags: [mas, appstore, cli]
+    mise_section: "CLI Utilities"
+    mise_version: "latest"
+  - name: pipx
+    description: "Install and run Python CLI tools in isolated environments"
+    category: "cli"
+    tags: [pipx, python, cli]
+    mise_section: "CLI Utilities"
+    mise_version: "latest"
+    # Prerequisite for azure-cli below (pipx-backed) - without pipx present,
+    # `mise install` fails azure-cli with "pipx is required ... not found".
+    # Must render earlier in config.toml than azure-cli (CLI Utilities is
+    # templated before Cloud Tools, so this ordering is automatic) -
+    # verified fixes the chain in one `mise install` run.
+  - name: rclone
+    description: "rsync for cloud storage - sync files to/from S3, Azure, GCS and more"
+    category: "cli"
+    tags: [rclone, sync, cloud, cli]
+    mise_section: "CLI Utilities"
+    mise_version: "latest"
+  - name: ripgrep
+    description: "Recursively searches directories for a regex pattern"
+    category: "cli"
+    tags: [ripgrep, grep, search, cli]
+    mise_section: "CLI Utilities"
+    mise_version: "latest"
+  - name: worktrunk
+    description: "Git worktree manager for parallel branch/agent workflows"
+    category: "dev"
+    tags: [worktrunk, git, worktree, dev]
+    mise_section: "CLI Utilities"
+    mise_version: "latest"
+  - name: yq
+    description: "Portable command-line YAML, JSON and XML processor"
+    category: "cli"
+    tags: [yq, yaml, json, cli]
+    mise_section: "CLI Utilities"
+    mise_version: "latest"
+  - name: uv
+    description: "Extremely fast Python package installer and resolver"
+    category: "cli"
+    tags: [ uv, cli ]
+    mise_section: "CLI Utilities"
+    mise_version: "latest"
+
+  - name: eza
+    description: "Modern, maintained replacement for ls with git and icon support"
+    category: "shell"
+    tags: [eza, ls, shell]
+    mise_section: "Shell Tools"
+    mise_version: "latest"
+  - name: powershell
+    description: "Cross-platform task automation and configuration"
+    category: "shell"
+    tags: [powershell, shell, scripting]
+    mise_section: "Shell Tools"
+    mise_version: "latest"
+  - name: starship
+    description: "The minimal, blazing-fast, and infinitely customisable prompt"
+    category: "shell"
+    tags: [starship, prompt, shell]
+    mise_section: "Shell Tools"
+    mise_version: "latest"
+    # Guarded: roles/zsh/files/zsh/prompt.zsh unconditionally runs
+    # `eval "$(starship init zsh)"` (and `starship config palette ...`) with
+    # no `command -v` guard - removing this breaks every new shell/tab.
+    cleanup_enabled: false
+  - name: zoxide
+    description: "A smarter cd command, inspired by z and autojump"
+    category: "shell"
+    tags: [zoxide, cd, shell]
+    mise_section: "Shell Tools"
+    mise_version: "latest"
+    # Guarded: roles/zsh/files/.zshrc unconditionally runs
+    # `eval "$(zoxide init zsh)"` with no `command -v` guard - removing this
+    # breaks every new shell/tab the same way starship above does.
+    cleanup_enabled: false
+
+  - name: awscli
+    description: "Official Amazon AWS command-line interface"
+    category: "cloud"
+    tags: [awscli, aws, cloud]
+    mise_section: "Cloud Tools"
+    mise_version: "latest"
+  - name: azd
+    description: "Azure Developer CLI for app development"
+    category: "cloud"
+    tags: [azd, azure, cloud, dev]
+    mise_section: "Cloud Tools"
+    mise_version: "latest"
+  - name: azure-cli
+    description: "Microsoft Azure command-line interface"
+    category: "cloud"
+    tags: [azure-cli, azure, cloud]
+    mise_section: "Cloud Tools"
+    mise_version:
+      version: "latest"
+      uvx_args: "--python 3.14"
+  - name: docker-cli
+    description: "Docker command-line client (without Docker Desktop)"
+    category: "containers"
+    tags: [docker, containers, cli]
+    mise_section: "Cloud Tools"
+    mise_version: "latest"
+  - name: docker-compose
+    description: "Define and run multi-container Docker applications"
+    category: "containers"
+    tags: [docker-compose, docker, containers]
+    mise_section: "Cloud Tools"
+    mise_version: "latest"
+  - name: doctl
+    description: "Official DigitalOcean command-line interface"
+    category: "cloud"
+    tags: [doctl, digitalocean, cloud]
+    mise_section: "Cloud Tools"
+    mise_version: "latest"
+  - name: kubectl
+    description: "Kubernetes cluster manager command-line tool"
+    category: "cloud"
+    tags: [kubectl, kubernetes, k8s, cloud]
+    mise_section: "Cloud Tools"
+    mise_version: "latest"
+  - name: k3d
+    description: "Little helper to run CNCF's k3s in Docker"
+    category: "cloud"
+    tags: [ k3d, kubernetes, cloud]
+    mise_section: "Cloud Tools"
+    mise_version: "latest"
+  - name: k9s
+    description: "Kubernetes CLI to manage clusters in style"
+    category: "cloud"
+    tags: [k9s, kubernetes, cloud]
+    mise_section: "Cloud Tools"
+    mise_version: "latest"
+  - name: helm
+    description: "Package manager for Kubernetes"
+    category: "cloud"
+    tags: [helm, kubernetes, k8s, cloud]
+    mise_section: "Cloud Tools"
+    mise_version: "latest"
+  - name: localstack
+    description: "LocalStack CLI for local AWS cloud stack development"
+    category: "cloud"
+    tags: [localstack, aws, cloud]
+    mise_section: "Cloud Tools"
+    mise_version: "latest"
+  - name: podman
+    description: "Tool for managing OCI containers and pods"
+    category: "containers"
+    tags: [podman, containers]
+    mise_section: "Cloud Tools"
+    mise_version: "latest"
+  - name: podman-tui
+    description: "Terminal user interface for Podman environment"
+    category: "containers"
+    tags: [podman-tui, podman, containers, tui]
+    mise_section: "Cloud Tools"
+    mise_version: "latest"
+    # containers/podman-tui only publishes a darwin_amd64 release asset, no
+    # arm64 - mise's platform matcher refuses it on macos-arm64 by default.
+    # A per-tool `arch` override in config.toml does NOT fix this (verified
+    # empirically against mise 2026.8.8: still "No matching asset found for
+    # platform macos-arm64" with arch="x64"/"amd64"/"x86_64" all tried) -
+    # only the global MISE_ARCH env var forces the amd64 asset, and that
+    # would also force every *other* tool in the same `mise install` run
+    # onto its amd64 build, which is worse than just using Homebrew here.
+    # Homebrew has a working bottled formula, so - same as btop above -
+    # it's installed via roles/mise/tasks/MacOSX.yml instead. Still
+    # mise-managed on Linux, where the native arm64/amd64 asset matches.
+    mise_skip_on_macos: true
+
+  - name: azure-functions-core-tools
+    description: "Azure Functions development tools v4"
+    category: "dev"
+    tags: [azure, functions, serverless, dev]
+    mise_section: "Development Tools"
+    mise_version: "latest"
+  - name: claude
+    description: "Claude Code is an agentic coding tool"
+    category: "dev"
+    tags: [ claude-cli, dev ]
+    mise_section: "Development Tools"
+    mise_version: "latest"
+  - name: dotnet
+    description: ".NET SDK - multiple versions for cross-target development"
+    category: "dev"
+    tags: [dotnet, sdk, dev]
+    mise_section: "Development Tools"
+    mise_version: ["10", "8", "9", "11"]
+  - name: gh
+    description: "GitHub's official command-line tool for PRs, issues, and workflows"
+    category: "dev"
+    tags: [gh, github, dev]
+    mise_section: "Development Tools"
+    mise_version: "latest"
+  - name: jactionlint
+    description: "Static checker for GitHub Actions workflow files"
+    category: "dev"
+    tags: [jactionlint, dev]
+    mise_section: "Development Tools"
+    mise_version: "latest"
+  - name: node
+    description: "JavaScript runtime"
+    category: "dev"
+    tags: [node, javascript, dev]
+    mise_section: "Development Tools"
+    mise_version: "latest"
+  - name: pnpm
+    description: "Fast, disk space efficient Node.js package manager"
+    category: "dev"
+    tags: [pnpm, node, dev]
+    mise_section: "Development Tools"
+    mise_version: "latest"
+  - name: python
+    description: "Python runtimes"
+    category: "dev"
+    tags: [python, runtime]
+    mise_section: "Development Tools"
+    mise_version: ["latest", "3.15.2", "3.14.10"]
+    # Guarded: AGENTS.md protects system python from uninstall flows - see
+    # the file-level comment above.
+    cleanup_enabled: false
+  - name: terraform
+    description: "Safely and predictably create, change, and improve infrastructure"
+    category: "dev"
+    tags: [terraform, infrastructure, dev]
+    mise_section: "Development Tools"
+    mise_version: "latest"
+  - name: terraform-ls
+    description: "Terraform Language Server"
+    category: "dev"
+    tags: [terraform-ls, terraform, lsp, dev]
+    mise_section: "Development Tools"
+    mise_version: "latest"
+  - name: tflint
+    description: "Pluggable Terraform linter"
+    category: "dev"
+    tags: [tflint, terraform, lint, dev]
+    mise_section: "Development Tools"
+    mise_version: "latest"
+  - name: terraform-docs
+    description: "Generates documentation from Terraform module variables/outputs"
+    category: "dev"
+    tags: [terraform-docs, terraform, docs, dev]
+    mise_section: "Development Tools"
+    mise_version: "latest"
+  - name: terragrunt
+    description: "DRY wrapper for running Terraform across multiple environments/clients"
+    category: "dev"
+    tags: [terragrunt, terraform, dev]
+    mise_section: "Development Tools"
+    mise_version: "latest"
+  - name: terrascan
+    description: "Security and policy scanning for Terraform configs"
+    category: "dev"
+    tags: [terrascan, terraform, security, dev]
+    mise_section: "Development Tools"
+    mise_version: "latest"

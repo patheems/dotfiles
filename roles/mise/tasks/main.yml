@@ -1,0 +1,184 @@
+---
+- name: "{{ role_name }} | Configure"
+  block:
+    - name: "{{ role_name }} | Ensure config directory"
+      ansible.builtin.file:
+        path: "{{ config_dir }}/mise"
+        state: directory
+        mode: "0755"
+
+    - name: "{{ role_name }} | Load mise-managed tools from role manifest"
+      ansible.builtin.set_fact:
+        mise_managed_tools: "{{ (lookup('file', role_path + '/meta/manifest.yml') | from_yaml).mise_managed_tools }}"
+
+    - name: "{{ role_name }} | Render config from role manifest"
+      ansible.builtin.template:
+        src: config.toml.j2
+        dest: "{{ config_dir }}/mise/config.toml"
+        mode: "0644"
+
+    - name: "{{ role_name }} | Set mise config path variable"
+      ansible.builtin.set_fact:
+        mise_config_path: "{{ config_dir }}/mise/config.toml"
+  rescue:
+    - name: "{{ role_name }} | Configuration failed"
+      ansible.builtin.debug:
+        msg: "⚠️  {{ role_name }} configuration failed"
+
+- name: "{{ role_name }} | Checking for Distribution Config: {{ ansible_facts['distribution'] }}"
+  ansible.builtin.stat:
+    path: "{{ role_path }}/tasks/{{ ansible_facts['distribution'] }}.yml"
+  register: distribution_config
+
+- name: "{{ role_name }} | Run distribution tasks"
+  block:
+    - name: "{{ role_name }} | Include distribution tasks: {{ ansible_facts['distribution'] }}"
+      ansible.builtin.include_tasks: "{{ ansible_facts['distribution'] }}.yml"
+  rescue:
+    - name: "{{ role_name }} | Distribution tasks failed"
+      ansible.builtin.debug:
+        msg: "⚠️  {{ role_name }} running distribution tasks encountered errors"
+  when: distribution_config.stat.exists
+
+- name: "{{ role_name }} | Setup"
+  # mise.run (roles/mise/tasks/Ubuntu.yml) installs to ~/.local/bin, which
+  # a fresh Ubuntu user account may not have on PATH yet, and Ansible's
+  # command/shell modules don't source .profile/.bashrc between tasks - so
+  # `which mise` right after install can fail even though the binary is
+  # right there. Harmless prepend on macOS, where Homebrew's mise is
+  # already on PATH via /etc/paths.d.
+  #
+  # mise's shims dir is prepended too, and deliberately first - `mise
+  # install` for a pipx-backed tool (azure-cli) shells out to the pipx
+  # script bare (`$ pipx upgrade-shared`, per --verbose output), and that
+  # script's own `#!/usr/bin/env python3` shebang resolves against
+  # whatever PATH the subprocess inherits. Confirmed on a machine with $HOME
+  # relocated to a non-boot volume: `which -a python3` there resolves
+  # /usr/bin/python3 (macOS's bundled 3.9.x, no `eval "$(brew shellenv)"` in
+  # play for this non-interactive command context) ahead of both Homebrew's
+  # and mise's own python, so pipx aborts with "Python 3.10 or later is
+  # required" even though a working mise-managed python is installed.
+  environment:
+    PATH: "{{ ansible_facts['user_dir'] }}/.local/share/mise/shims:{{ ansible_facts['user_dir'] }}/.local/bin:{{ ansible_env.PATH }}"
+  block:
+    - name: "Check if mise is installed"
+      ansible.builtin.command: which mise
+      register: mise_check
+      changed_when: false
+      failed_when: mise_check.rc != 0
+
+    - name: "Trust mise.toml"
+      ansible.builtin.command: mise trust "{{ mise_config_path }}"
+      register: trust_result
+      changed_when: trust_result.rc == 0
+      failed_when: false
+
+    # mise's pipx: backend (azure-cli) resolves its interpreter through
+    # mise's own `python` tool - but only once that's actually installed.
+    # `mise install` doesn't guarantee `python` finishes before a
+    # pipx-backed tool starts, and when it hasn't, the pipx backend falls
+    # back to the bare system python3 - macOS's Xcode-CLT stub at
+    # /usr/bin/python3 is 3.9.6, below pipx's Python 3.10 floor, so
+    # azure-cli's `pipx install` fails with "Python 3.10 or later is
+    # required". Installing python explicitly first removes the race
+    # entirely, regardless of `mise install`'s internal job scheduling.
+    - name: "Install mise-managed Python before pipx-based tools"
+      # mise's own progress/status lines land on stderr, not stdout (verified
+      # against every install log seen so far) - check stderr here so this
+      # actually reports "changed" instead of always showing "ok" regardless
+      # of whether python was freshly installed.
+      ansible.builtin.command: mise install python
+      register: python_install
+      changed_when: "'installed' in python_install.stderr or 'Installing' in python_install.stderr"
+
+    - name: "Report resolved mise-managed Python version"
+      ansible.builtin.command: mise ls python
+      register: python_resolved
+      changed_when: false
+      failed_when: false
+
+    - name: "Display resolved mise-managed Python version"
+      ansible.builtin.debug:
+        var: python_resolved.stdout_lines
+
+    # Every .NET SDK install unpacks its own `dotnet` host binary over the
+    # shared one in mise's dotnet-root. macOS caches code signatures per
+    # file, so a binary overwritten in place gets SIGKILLed on its next
+    # launch - and mise's post-install `dotnet --list-sdks` check fails.
+    # Install dotnet on its own, replace the host binary with a fresh copy,
+    # then install again: the second pass finds the SDKs already present,
+    # doesn't touch the binary, and its check passes.
+    - name: "Install .NET SDKs"
+      ansible.builtin.command: mise install --jobs 1 dotnet
+      register: dotnet_install
+      changed_when: "'installed' in dotnet_install.stderr or 'Installing' in dotnet_install.stderr"
+      failed_when: false
+
+    - name: "Replace the dotnet host binary with a fresh copy"
+      ansible.builtin.shell: |
+        cd "${MISE_DATA_DIR:-$HOME/.local/share/mise}/dotnet-root" 2>/dev/null || exit 0
+        [ -f dotnet ] || exit 0
+        cp -p dotnet dotnet.fresh && mv -f dotnet.fresh dotnet
+      changed_when: false
+      when: dotnet_install.rc != 0
+
+    - name: "Finish .NET SDK install"
+      ansible.builtin.command: mise install --jobs 1 dotnet
+      register: dotnet_install_retry
+      changed_when: false
+      when: dotnet_install.rc != 0
+
+    - name: "Install tools from mise.toml"
+      # --verbose so that if a pipx-backed tool (azure-cli) still can't find
+      # a Python >=3.10, the fatal error dump below shows which interpreter
+      # mise actually resolved instead of just pipx's generic version
+      # complaint - see the comment above "Install mise-managed Python..."
+      # for the failure this guards against.
+      ansible.builtin.command: mise install --verbose
+      register: install_result
+      changed_when: "'installed' in install_result.stderr or 'Installing' in install_result.stderr"
+
+    - name: "Set herdr to global usage"
+      ansible.builtin.command: mise use -g herdr
+      register: herdr_global
+      changed_when: herdr_global.rc == 0
+
+    - name: "Set worktrunk to global usage"
+      ansible.builtin.command: mise use -g worktrunk
+      register: worktrunk_global
+      changed_when: worktrunk_global.rc == 0
+
+    # The default dotnet is the first entry of its mise_version list in the
+    # manifest - no `mise use -g dotnet@...` here, that would rewrite the
+    # rendered config down to a single version.
+    - name: "Prune superseded .NET SDKs and runtimes"
+      ansible.builtin.script: prune-dotnet-versions.sh
+      register: dotnet_prune
+      changed_when: dotnet_prune.stdout | trim | length > 0
+      failed_when: false
+
+    - name: "Get dotnet version"
+      ansible.builtin.command: dotnet --version
+      register: dotnet_version
+      changed_when: false
+      failed_when: false
+
+    - name: "Display success message"
+      ansible.builtin.debug:
+        msg:
+          - "✅ Mise setup complete!"
+          - "{% if dotnet_version.rc == 0 %}.NET version: {{ dotnet_version.stdout }}{% else %}⚠️  dotnet not found in PATH yet — restart your shell{% endif %}"
+          - ""
+          - "ℹ️  Use a local .mise.toml in a project to override versions"
+
+  rescue:
+    - name: "Handle mise not installed"
+      ansible.builtin.fail:
+        msg: "❌ mise is not installed."
+      when: mise_check.rc != 0
+
+    - name: "Handle general setup failure"
+      ansible.builtin.debug:
+        msg:
+          - "❌ Mise setup failed!"
+          - "Error: {{ ansible_failed_result.msg | default('Unknown error') }}"

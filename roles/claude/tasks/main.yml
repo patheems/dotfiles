@@ -1,0 +1,15 @@
+---
+- name: "{{ role_name }} | Checking for Distribution Config: {{ ansible_facts['distribution'] }}"
+  ansible.builtin.stat:
+    path: "{{ role_path }}/tasks/{{ ansible_facts['distribution'] }}.yml"
+  register: distribution_config
+
+- name: "{{ role_name }} | Run distribution tasks"
+  block:
+    - name: "{{ role_name }} | Include distribution tasks: {{ ansible_facts['distribution'] }}"
+      ansible.builtin.include_tasks: "{{ ansible_facts['distribution'] }}.yml"
+  rescue:
+    - name: "{{ role_name }} | Distribution tasks failed"
+      ansible.builtin.debug:
+        msg: "⚠️  {{ role_name }} running distribution tasks encountered errors"
+  when: distribution_config.stat.exists

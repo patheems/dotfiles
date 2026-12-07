@@ -1,0 +1,57 @@
+---
+# Builds `available_roles` (role directory name -> parsed
+# roles/<name>/meta/manifest.yml content) from each role's own manifest,
+# instead of a hand-maintained central catalog - see AGENTS.md. Named
+# manifest.yml, not cleanup.yml - it's general role metadata (description,
+# category, tags, brew_cask/brew_package) that both install-time tag
+# selection and cleanup consume; cleanup_enabled is the only field in it
+# that's actually cleanup-specific.
+#
+# Shared between playbooks/main.yml (resolving `--tags` against each role's
+# `category`/`tags` for install-time selection) and playbooks/cleanup.yml
+# (resolving `_cleanup_tags` the same way) so both use the exact same
+# source of truth and the exact same matching logic - not two independently
+# maintained readers that can drift apart.
+
+- name: "Role catalog | Find all role directories"
+  ansible.builtin.find:
+    paths: "{{ inventory_dir }}/roles"
+    file_type: directory
+    depth: 1
+  register: role_catalog_dirs
+
+- name: "Role catalog | Get all non-underscore role names"
+  ansible.builtin.set_fact:
+    # Sorted (not just `find`'s filesystem-order listing) so every loop fed
+    # by this list - including the `available_roles` combine() below - ends
+    # up in alphabetical order too, since dict key order there is purely
+    # insertion order.
+    role_catalog_names: "{{ role_catalog_dirs.files |
+      map(attribute='path') |
+      map('basename') |
+      select('match', '^(?!_).*') |
+      sort }}"
+
+- name: "Role catalog | Check for a manifest in each role"
+  ansible.builtin.stat:
+    path: "{{ inventory_dir }}/roles/{{ item }}/meta/manifest.yml"
+  register: role_catalog_manifests
+  loop: "{{ role_catalog_names }}"
+  loop_control:
+    label: "{{ item }}"
+
+- name: "Role catalog | Build available_roles from each role's manifest"
+  ansible.builtin.set_fact:
+    # {'cleanup_enabled': false} backfilled first, real manifest combined on
+    # top (combine()'s right-hand side wins) - some manifests (google-chrome)
+    # omit cleanup_enabled entirely, which bin/cleanup.sh's bash reader
+    # already treats as false. Without this default, a later
+    # `selectattr('value.cleanup_enabled', 'equalto', true)` throws a hard
+    # AttributeError instead of just skipping that role - confirmed
+    # empirically, this is what made `cleanup.sh --all` fail outright.
+    available_roles: "{{ available_roles | default({}) |
+      combine({ item.item: ({'cleanup_enabled': false} | combine(lookup('file', item.stat.path) | from_yaml)) }) }}"
+  loop: "{{ role_catalog_manifests.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+  when: item.stat.exists

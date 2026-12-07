@@ -1,0 +1,56 @@
+---
+# Manages the Claude Code CLI's config tree (~/.claude/settings.json,
+# CLAUDE.md, agents/) - not the binary itself (that's roles/mise, tagged
+# claude-cli - see roles/mise/meta/manifest.yml) and not the Claude
+# Desktop GUI app (that's roles/claude, a brew_cask install). Config-only,
+# like roles/zsh/ssh/system - no meta/manifest.yml since there's nothing
+# to install/uninstall via brew/apt.
+- name: "{{ role_name }} | Configure"
+  block:
+    - name: "{{ role_name }} | Ensure ~/.claude directory exists"
+      ansible.builtin.file:
+        path: "{{ ansible_facts['user_dir'] }}/.claude"
+        state: directory
+        mode: "0755"
+
+    - name: "{{ role_name }} | Copy settings.json"
+      ansible.builtin.copy:
+        src: settings.json
+        dest: "{{ ansible_facts['user_dir'] }}/.claude/settings.json"
+        mode: "0644"
+        force: true
+
+    - name: "{{ role_name }} | Copy CLAUDE.md (global user memory)"
+      ansible.builtin.copy:
+        src: CLAUDE.md
+        dest: "{{ ansible_facts['user_dir'] }}/.claude/CLAUDE.md"
+        mode: "0644"
+        force: true
+
+    - name: "{{ role_name }} | Copy subagents"
+      ansible.builtin.copy:
+        src: agents/
+        dest: "{{ ansible_facts['user_dir'] }}/.claude/agents/"
+        mode: "0644"
+        directory_mode: "0755"
+        force: true
+
+    - name: "{{ role_name }} | Copy scripts (statusline)"
+      ansible.builtin.copy:
+        src: scripts/
+        dest: "{{ ansible_facts['user_dir'] }}/.claude/scripts/"
+        mode: "0755"
+        directory_mode: "0755"
+        force: true
+
+    - name: "{{ role_name }} | Copy skills"
+      ansible.builtin.copy:
+        src: skills/
+        dest: "{{ ansible_facts['user_dir'] }}/.claude/skills/"
+        mode: "0644"
+        directory_mode: "0755"
+        force: true
+  rescue:
+    - name: "{{ role_name }} | Configuration failed"
+      ansible.builtin.debug:
+        msg: "⚠️  {{ role_name }} configuration failed"

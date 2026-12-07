@@ -1,0 +1,6 @@
+---
+description: "Offline-first, git-friendly API client (Postman alternative)"
+category: "gui-dev"
+tags: [bruno, api, testing, gui]
+cleanup_enabled: true
+brew_cask: "bruno"

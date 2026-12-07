@@ -1,0 +1,72 @@
+---
+- name: "{{ role_name }} | Configure"
+  block:
+    - name: "{{ role_name }} | Ensure config directory"
+      ansible.builtin.file:
+        path: "{{ config_dir }}/zsh"
+        state: directory
+        mode: "0755"
+
+    - name: "{{ role_name }} | Copy zsh files"
+      ansible.builtin.copy:
+        src: "zsh/"
+        dest: "{{ config_dir }}/zsh/"
+        mode: "0644"
+        directory_mode: "0755"
+        force: true
+
+    - name: "{{ role_name }} | Copy .zshenv"
+      ansible.builtin.copy:
+        src: ".zshenv"
+        dest: "{{ ansible_facts['user_dir'] }}/.zshenv"
+        mode: "0644"
+
+    - name: "{{ role_name }} | Copy .zshrc"
+      ansible.builtin.copy:
+        src: ".zshrc"
+        dest: "{{ ansible_facts['user_dir'] }}/.zshrc"
+        mode: "0644"
+
+    - name: "ZSH | {{ ansible_facts['distribution'] }} | Identify distribution config"
+      ansible.builtin.stat:
+        path: "{{ role_path }}/files/os/{{ ansible_facts['distribution'] }}"
+      register: zsh_os_distribution_config
+
+    - name: "ZSH | {{ ansible_facts['os_family'] }} | Identify os family config"
+      ansible.builtin.stat:
+        path: "{{ role_path }}/files/os/{{ ansible_facts['os_family'] }}"
+      register: zsh_os_family_config
+      when: not zsh_os_distribution_config.stat.exists
+
+    - name: "ZSH | Calculate os config src"
+      ansible.builtin.set_fact:
+        zsh_os_config: "{{ zsh_os_distribution_config if zsh_os_distribution_config.stat.exists else zsh_os_family_config }}"
+
+    - name: "ZSH | Copy custom zsh config for os: {{ zsh_os_config.stat.path | basename }}"
+      ansible.builtin.copy:
+        dest: "{{ ansible_facts['user_dir'] }}/.config/zsh/"
+        src: "{{ zsh_os_config.stat.path }}/"
+        mode: "0644"
+        force: true
+      when:
+        - zsh_os_config is defined
+        - zsh_os_config.stat.exists
+  rescue:
+    - name: "{{ role_name }} | Configuration failed"
+      ansible.builtin.debug:
+        msg: "zsh configuration failed"
+
+- name: "{{ role_name }} | Checking for Distribution Config: {{ ansible_facts['distribution'] }}"
+  ansible.builtin.stat:
+    path: "{{ role_path }}/tasks/{{ ansible_facts['distribution'] }}.yml"
+  register: distribution_config
+
+- name: "{{ role_name }} | Run distribution tasks"
+  block:
+    - name: "{{ role_name }} | Include distribution tasks: {{ ansible_facts['distribution'] }}"
+      ansible.builtin.include_tasks: "{{ ansible_facts['distribution'] }}.yml"
+  rescue:
+    - name: "{{ role_name }} | Distribution tasks failed"
+      ansible.builtin.debug:
+        msg: "⚠️  {{ role_name }} running distribution tasks encountered errors"
+  when: distribution_config.stat.exists

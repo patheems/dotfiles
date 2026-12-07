@@ -1,0 +1,40 @@
+---
+- name: "{{ role_name }} | MacOSX | System identity"
+  become: true
+  block:
+    - name: "{{ role_name }} | MacOSX | Set ComputerName"
+      ansible.builtin.command:
+        argv: [scutil, --set, ComputerName, "{{ macos_computer_name }}"]
+      changed_when: true
+
+    - name: "{{ role_name }} | MacOSX | Set HostName"
+      ansible.builtin.command:
+        argv: [scutil, --set, HostName, "{{ macos_host_name }}"]
+      changed_when: true
+
+    - name: "{{ role_name }} | MacOSX | Set LocalHostName"
+      ansible.builtin.command:
+        argv: [scutil, --set, LocalHostName, "{{ macos_local_host_name }}"]
+      changed_when: true
+
+    - name: "{{ role_name }} | MacOSX | Flush DNS cache"
+      ansible.builtin.command: dscacheutil -flushcache
+      changed_when: true
+
+    - name: "{{ role_name }} | MacOSX | Restart mDNSResponder"
+      ansible.builtin.command:
+        argv: [killall, -HUP, mDNSResponder]
+      changed_when: true
+      failed_when: false
+  when:
+    - macos_computer_name is defined
+    - macos_host_name is defined
+    - macos_local_host_name is defined
+    - macos_computer_name != '<CHANGE>'
+    - macos_host_name != '<CHANGE>'
+    - macos_local_host_name != '<CHANGE>'
+  rescue:
+    - name: "{{ role_name }} | MacOSX | System identity configuration failed"
+      ansible.builtin.debug:
+        msg: "⚠️  {{ role_name }} system identity configuration failed"
+  tags: [system, identity]

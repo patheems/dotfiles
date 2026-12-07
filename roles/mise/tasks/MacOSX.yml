@@ -1,0 +1,40 @@
+---
+- name: "{{ role_name }} | MacOSX | Install"
+  block:
+    # state: latest, not present - mise's tool registry (which "Install
+    # tools from mise.toml" in tasks/main.yml resolves every
+    # mise_managed_tools entry against) ships bundled inside the mise
+    # binary itself, not fetched separately. A stale already-installed mise
+    # silently doesn't know about tools added to the registry after it was
+    # installed - confirmed the hard way: an older mise on the Mac mini
+    # failed `mise install` with "herdr not found in mise tool registry"
+    # even though herdr has been in the registry (aqua:herdrdev/herdr) for
+    # a while - `mise registry` on an up-to-date install finds it fine.
+    - name: "{{ role_name }} | MacOSX | Install mise"
+      community.general.homebrew:
+        name: "{{ role_config.brew_package }}"
+        state: latest
+
+    # btop has mise_skip_on_macos: true in meta/manifest.yml - aqua:aristocratos/btop
+    # declares supported_envs: [linux] and upstream ships no darwin release
+    # assets at all (verified against the GitHub releases API directly), so
+    # there's no mise-installable path on macOS. Homebrew has a working
+    # formula, so it's installed here instead - keep this in sync with the
+    # manifest's mise_skip_on_macos-flagged tools if that list ever grows.
+    - name: "{{ role_name }} | MacOSX | Install btop (not mise-installable on macOS)"
+      community.general.homebrew:
+        name: btop
+        state: present
+
+    # podman-tui has mise_skip_on_macos: true in meta/manifest.yml -
+    # containers/podman-tui ships no darwin-arm64 release asset, and unlike
+    # btop, forcing an arch override doesn't help (see manifest.yml comment
+    # for what was tried). Homebrew has a working bottled formula.
+    - name: "{{ role_name }} | MacOSX | Install podman-tui (not mise-installable on macOS)"
+      community.general.homebrew:
+        name: podman-tui
+        state: present
+  rescue:
+    - name: "{{ role_name }} | MacOSX | Installation failed"
+      ansible.builtin.debug:
+        msg: "⚠️  {{ role_name }} installation failed"

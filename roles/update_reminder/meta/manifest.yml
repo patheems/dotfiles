@@ -1,0 +1,15 @@
+---
+description: "Scheduled reminder to run package manager + mise tool updates (weekly/biweekly)"
+category: "automation"
+tags: [update-reminder, maintenance, mise, brew]
+# Guarded: the generic roles/cleanup role only knows how to uninstall via
+# the brew_package/brew_cask/apt_package/mise_managed fields (see
+# roles/cleanup/tasks/MacOSX.yml / Ubuntu.yml) - it has no notion of tearing
+# down a launchd LaunchAgent or a systemd --user timer, so cleanup_enabled:
+# true here would report success while leaving the schedule running forever.
+# Remove manually instead:
+#   macOS   - sudo launchctl bootout gui/$(id -u)/com.dotfiles.updatereminder
+#             sudo rm /Library/LaunchAgents/com.dotfiles.updatereminder.plist
+#   Ubuntu  - systemctl --user disable --now dotfiles-updatereminder.timer
+#             rm ~/.config/systemd/user/dotfiles-updatereminder.{service,timer}
+cleanup_enabled: false

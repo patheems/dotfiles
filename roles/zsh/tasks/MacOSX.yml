@@ -1,0 +1,18 @@
+---
+- name: "{{ role_name }} | MacOSX | Install and configure"
+  block:
+    - name: "{{ role_name }} | MacOSX | Install zsh"
+      community.general.homebrew:
+        name: zsh
+        state: present
+
+    - name: "{{ role_name }} | MacOSX | Set default shell"
+      ansible.builtin.user:
+        name: "{{ ansible_facts['user_id'] }}"
+        shell: /opt/homebrew/bin/zsh
+      become: true
+      when: not ansible_check_mode
+  rescue:
+    - name: "{{ role_name }} | MacOSX | Setup failed"
+      ansible.builtin.debug:
+        msg: "⚠️  {{ role_name }} setup failed"

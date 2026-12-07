@@ -1,0 +1,7 @@
+---
+description: "Additional git utilities"
+category: "dev"
+tags: [git-extras, git, utilities]
+cleanup_enabled: true
+brew_package: "git-extras"
+apt_package: "git-extras"

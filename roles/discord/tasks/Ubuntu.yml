@@ -1,0 +1,29 @@
+---
+# Discord has no apt repo; it publishes a stable, non-versioned .deb download
+# link that always resolves to the latest release. That .deb is amd64-only -
+# Discord ships no arm64 Linux client - so skip cleanly on other architectures
+# instead of downloading a package that can't install.
+- name: "{{ role_name }} | Ubuntu | Install"
+  become: true
+  when: ansible_facts['architecture'] == 'x86_64'
+  block:
+    - name: "{{ role_name }} | Ubuntu | Download discord .deb"
+      ansible.builtin.get_url:
+        url: "https://discord.com/api/download/stable?platform=linux&format=deb"
+        dest: /tmp/discord.deb
+        mode: "0644"
+        force: true
+
+    - name: "{{ role_name }} | Ubuntu | Install discord .deb"
+      ansible.builtin.apt:
+        deb: /tmp/discord.deb
+        state: present
+  rescue:
+    - name: "{{ role_name }} | Ubuntu | Installation failed"
+      ansible.builtin.debug:
+        msg: "⚠️  {{ role_name }} installation failed"
+
+- name: "{{ role_name }} | Ubuntu | Skip on unsupported architecture"
+  ansible.builtin.debug:
+    msg: "⚠️  {{ role_name }} skipped - Discord has no Linux arm64 build (host architecture: {{ ansible_facts['architecture'] }})"
+  when: ansible_facts['architecture'] != 'x86_64'

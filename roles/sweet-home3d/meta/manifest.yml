@@ -1,0 +1,6 @@
+---
+description: "Interior design application"
+category: "gui-productivity"
+tags: [sweet-home3d, interior-design, gui]
+cleanup_enabled: true
+brew_cask: "sweet-home3d"

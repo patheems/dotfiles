@@ -1,0 +1,7 @@
+---
+description: "Web browser by Mozilla"
+category: "gui-browser"
+tags: [firefox, mozilla, browser, web, gui]
+cleanup_enabled: true
+brew_cask: "firefox"
+apt_package: "firefox"

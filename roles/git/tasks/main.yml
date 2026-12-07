@@ -1,0 +1,290 @@
+---
+- name: "{{ role_name }} | Checking for Distribution Config: {{ ansible_facts['distribution'] }}"
+  ansible.builtin.stat:
+    path: "{{ role_path }}/tasks/{{ ansible_facts['distribution'] }}.yml"
+  register: distribution_config
+
+- name: "{{ role_name }} | Run Tasks: {{ ansible_facts['distribution'] }}"
+  ansible.builtin.include_tasks: "{{ ansible_facts['distribution'] }}.yml"
+  when: distribution_config.stat.exists
+
+- name: "{{ role_name }} | Configure Git"
+  block:
+    # Core Git Configuration
+    - name: "Git | Set color.ui"
+      community.general.git_config:
+        name: color.ui
+        scope: global
+        value: auto
+
+    - name: "Git | Set diff.colorMoved"
+      community.general.git_config:
+        name: diff.colorMoved
+        scope: global
+        value: zebra
+
+    - name: "Git | Set fetch.prune"
+      community.general.git_config:
+        name: fetch.prune
+        scope: global
+        value: true
+
+    - name: "Git | Set init.defaultBranch"
+      community.general.git_config:
+        name: init.defaultBranch
+        scope: global
+        value: main
+
+    - name: "Git | Set rerere.enabled"
+      community.general.git_config:
+        name: rerere.enabled
+        scope: global
+        value: true
+
+    - name: "Git | Set pull.ff"
+      community.general.git_config:
+        name: pull.ff
+        scope: global
+        value: only
+
+    - name: "Git | Set pull.rebase"
+      community.general.git_config:
+        name: pull.rebase
+        scope: global
+        value: true
+
+    - name: "Git | Set rebase.autoStash"
+      community.general.git_config:
+        name: rebase.autoStash
+        scope: global
+        value: true
+
+    # Core Configuration
+    - name: "Git | Set core.editor"
+      community.general.git_config:
+        name: core.editor
+        scope: global
+        value: "{{ git_editor | default('vim') }}"
+
+    - name: "Git | Set core.autocrlf"
+      community.general.git_config:
+        name: core.autocrlf
+        scope: global
+        value: input
+
+    - name: "Git | Set core.eol"
+      community.general.git_config:
+        name: core.eol
+        scope: global
+        value: lf
+
+    # User Configuration
+    - name: "Git | Read user.email secret from Proton Pass"
+      when: pp_authenticated | default(false)
+      block:
+        - name: "Proton Pass | Get user.email"
+          ansible.builtin.command: "pass-cli item view '{{ pp.git.user.email }}'"
+          register: pp_git_user_email
+          changed_when: false
+          failed_when: false
+
+        - name: "Proton Pass | Set git_user_email from vault"
+          ansible.builtin.set_fact:
+            git_user_email: "{{ pp_git_user_email.stdout }}"
+          no_log: true
+          when: pp_git_user_email.rc == 0
+
+    - name: "Git | Warning - Proton Pass not authenticated"
+      ansible.builtin.debug:
+        msg: "Proton Pass is installed but not authenticated - personal email, work/client identities, and allowed_signers all stay at their fallback/placeholder values this run. Run 'pass-cli login', then rerun with -t git."
+      when:
+        - pp_installed | default(false)
+        - not (pp_authenticated | default(false))
+
+    - name: "Git | Set user.email"
+      community.general.git_config:
+        name: user.email
+        scope: global
+        value: "{{ git_user_email }}"
+      when:
+        - git_user_email is defined
+        - git_user_email | length > 0
+        - git_user_email != '<CHANGE>'
+
+    - name: "Git | Warning - user.name left at placeholder"
+      ansible.builtin.debug:
+        msg: "git_user_name is still the '<CHANGE>' placeholder in group_vars/all.yml - global git user.name was not set this run. Edit group_vars/all.yml (or a host-specific group_vars file) with your real name, then rerun with -t git."
+      when: git_user_name | default('<CHANGE>') == '<CHANGE>'
+
+    - name: "Git | Set user.name"
+      community.general.git_config:
+        name: user.name
+        scope: global
+        value: "{{ git_user_name }}"
+      when:
+        - git_user_name is defined
+        - git_user_name | length > 0
+        - git_user_name != '<CHANGE>'
+
+    # SSH Signing Configuration (git's own config keys use the "gpg."
+    # namespace regardless of format - this repo never does actual GPG/PGP
+    # signing, only SSH)
+    - name: "Git | Set user.signingkey"
+      community.general.git_config:
+        name: user.signingkey
+        scope: global
+        value: "{{ git_signing_key | default(ansible_facts['user_dir'] + '/.ssh/id_ed25519_github.pub') }}"
+      when: git_enable_signing | default(false)
+
+    - name: "Git | Set gpg.format"
+      community.general.git_config:
+        name: gpg.format
+        scope: global
+        value: ssh
+      when: git_enable_signing | default(false)
+
+    - name: "Git | Set commit.gpgsign"
+      community.general.git_config:
+        name: commit.gpgsign
+        scope: global
+        value: true
+      when: git_enable_signing | default(false)
+
+    - name: "Git | Set tag.gpgsign"
+      community.general.git_config:
+        name: tag.gpgsign
+        scope: global
+        value: true
+      when: git_enable_signing | default(false)
+
+    - name: "Git | Ensure ~/.config/git directory exists"
+      ansible.builtin.file:
+        path: "{{ ansible_facts['user_dir'] }}/.config/git"
+        state: directory
+        mode: "0755"
+
+    - name: "Proton Pass | Get allowed_signers"
+      ansible.builtin.command: "pass-cli item view '{{ pp.git.allowed_signers }}'"
+      register: pp_git_allowed_signers
+      changed_when: false
+      failed_when: false
+      no_log: true
+      when:
+        - git_enable_signing | default(false)
+        - pp_authenticated | default(false)
+
+    - name: "Proton Pass | Configure ~/.config/git/allowed_signers"
+      ansible.builtin.blockinfile:
+        path: "{{ ansible_facts['user_dir'] }}/.config/git/allowed_signers"
+        block: "{{ pp_git_allowed_signers.stdout }}"
+        mode: "0600"
+        create: true
+      no_log: true
+      when:
+        - git_enable_signing | default(false)
+        - pp_authenticated | default(false)
+        - pp_git_allowed_signers.rc == 0
+
+    - name: "Git | Set gpg.ssh.allowedSignersFile"
+      community.general.git_config:
+        name: gpg.ssh.allowedSignersFile
+        scope: global
+        value: "{{ ansible_facts['user_dir'] }}/.config/git/allowed_signers"
+      when: git_enable_signing | default(false)
+
+    # Git Aliases
+    - name: "Git | Set undo alias"
+      community.general.git_config:
+        name: alias.undo
+        scope: global
+        value: "reset HEAD~1 --mixed"
+
+    - name: "Git | Set br alias"
+      community.general.git_config:
+        name: alias.br
+        scope: global
+        value: "branch --format='%(HEAD) %(color:yellow)%(refname:short)%(color:reset) - %(contents:subject) %(color:green)(%(committerdate:relative)) [%(authorname)]' --sort=-committerdate"
+
+    # Commit Template
+    - name: "Git | Copy global.commit.template"
+      ansible.builtin.copy:
+        src: global.commit.template
+        dest: "{{ ansible_facts['user_dir'] }}/.config/git/commit_template"
+        mode: "0644"
+      when: git_use_commit_template | default(false)
+
+    - name: "Git | Set commit.template"
+      community.general.git_config:
+        name: commit.template
+        scope: global
+        value: "{{ ansible_facts['user_dir'] }}/.config/git/commit_template"
+      when: git_use_commit_template | default(false)
+
+    # Global Gitignore
+    - name: "Git | Copy .gitignore_global"
+      ansible.builtin.copy:
+        src: "{{ role_path }}/files/gitignore_global.cfg"
+        dest: "{{ ansible_facts['user_dir'] }}/.gitignore_global"
+        mode: "0644"
+      when: git_use_global_gitignore | default(true)
+
+    - name: "Git | Set core.excludesfile"
+      community.general.git_config:
+        name: core.excludesfile
+        scope: global
+        value: "{{ ansible_facts['user_dir'] }}/.gitignore_global"
+      when: git_use_global_gitignore | default(true)
+
+    # Work Configuration Setup
+    - name: "Proton Pass | Get work user.email"
+      ansible.builtin.command: "pass-cli item view '{{ pp.git.work.user.email }}'"
+      register: pp_work_email
+      changed_when: false
+      failed_when: false
+      when:
+        - git_configure_work | default(false)
+        - pp_authenticated | default(false)
+
+    - name: "Proton Pass | Get work signing key"
+      ansible.builtin.command: "pass-cli item view '{{ pp.git.work.signing_key_ref }}/public_key'"
+      register: pp_work_signing_key
+      changed_when: false
+      failed_when: false
+      when:
+        - git_configure_work | default(false)
+        - pp_authenticated | default(false)
+        - pp.git.work.signing_key_ref is defined
+        - pp.git.work.signing_key_ref
+
+    - name: "Git | Template work .gitconfig"
+      ansible.builtin.template:
+        src: gitconfig_work.cfg.j2
+        dest: "{{ ansible_facts['user_dir'] }}/.gitconfig_work"
+        mode: "0644"
+      when: git_configure_work | default(false)
+
+    - name: "Git | Set up conditional work includes for work directories"
+      community.general.git_config:
+        # git_work_directories entries already end in "/" - do not add
+        # another one here, or the resulting gitdir pattern gets a double
+        # trailing slash and silently never matches a real path.
+        name: "includeIf.gitdir:{{ item }}.path"
+        scope: global
+        value: "~/.gitconfig_work"
+      loop: "{{ git_work_directories }}"
+      when:
+        - git_configure_work | default(false)
+        - git_work_directories is defined
+        - git_work_directories | length > 0
+
+    - name: "Git | Configure per-client identities"
+      ansible.builtin.include_tasks: clients/client_identity.yml
+      loop: "{{ git_clients | default([]) }}"
+      loop_control:
+        label: "{{ item.slug }}"
+      when: git_clients | default([]) | length > 0
+
+  rescue:
+    - name: "{{ role_name }} | Git configuration failed"
+      ansible.builtin.debug:
+        msg: "⚠️  Git configuration encountered errors"

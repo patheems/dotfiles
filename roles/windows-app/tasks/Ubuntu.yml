@@ -1,0 +1,3 @@
+---
+# Microsoft's Windows App (RDP/AVD client) only supports macOS/Windows/iOS;
+# no Linux release exists. Remmina is a common Linux alternative if needed.

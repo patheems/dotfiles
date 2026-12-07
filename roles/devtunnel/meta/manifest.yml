@@ -1,0 +1,6 @@
+---
+description: "Microsoft dev tunnels client for exposing local ports"
+category: "gui-dev"
+tags: [devtunnel, microsoft, tunnel, networking, gui]
+cleanup_enabled: true
+brew_cask: "devtunnel"

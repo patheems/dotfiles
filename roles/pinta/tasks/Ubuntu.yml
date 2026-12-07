@@ -1,0 +1,28 @@
+---
+# Pinta isn't packaged for apt; upstream (https://www.pinta-project.com/releases/)
+# ships Flatpak and Snap builds only. Snap ships enabled by default on
+# Ubuntu, so that's used here rather than adding a Flathub remote - the
+# "pinta" snap is strictly confined (no classic: true needed). No
+# role_config.apt_package/snap_package lookup here since apt_package is the
+# only package-name field roles/cleanup/tasks/Ubuntu.yml and
+# pre_tasks/load_role_catalog.yml know how to read (see docs/ROLES.md) -
+# this role is therefore installed on Ubuntu but not cleanup-eligible there,
+# same as any other non-apt install (roles/discord, roles/mise's Ubuntu path).
+
+- name: "{{ role_name }} | Ubuntu | Install"
+  become: true
+  block:
+    - name: "{{ role_name }} | Ubuntu | Install pinta (snap)"
+      community.general.snap:
+        name: pinta
+        state: present
+  rescue:
+    - name: "{{ role_name }} | Ubuntu | Installation failed"
+      ansible.builtin.debug:
+        msg: "⚠️  {{ role_name }} installation failed"
+  when: can_install_packages | default(false)
+
+- name: "{{ role_name }} | Ubuntu | Sudo unavailable"
+  ansible.builtin.debug:
+    msg: "⚠️  {{ role_name }} requires sudo to install via snap; skipping (no privilege escalation available)."
+  when: not (can_install_packages | default(false))

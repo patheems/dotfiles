@@ -1,0 +1,17 @@
+---
+description: "Continuous P2P file synchronization daemon"
+category: "cli"
+tags: [syncthing, sync, network, cli]
+cleanup_enabled: true
+brew_package: "syncthing"
+# Ubuntu's default apt repos lag upstream releases by months - use the
+# official repo (see tasks/Ubuntu.yml) instead of a plain `apt` package
+# name lookup.
+apt_package: "syncthing"
+# Runs as a background daemon (launchd via `brew services` on macOS,
+# systemd's syncthing@<user> unit on Ubuntu), not a plain binary -
+# roles/cleanup/tasks/{MacOSX,Ubuntu}.yml stop the service before
+# uninstalling. Not mise-managed (see AGENTS.md's "check mise first"
+# rule): mise only manages binary versions/shims, it has no concept of a
+# persistent background service.
+manages_service: true

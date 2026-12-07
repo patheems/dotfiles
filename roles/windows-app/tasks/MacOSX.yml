@@ -1,0 +1,21 @@
+---
+# windows-app's cask is a signed .pkg - see
+# pre_tasks/require_pkg_cask_sudo_password.yml for why/how sudo_password is
+# resolved (masked interactive prompt, shared across every privileged cask
+# role). Without it, brew's own nested sudo call has no TTY and fails with
+# "sudo: a terminal is required to read the password".
+- name: "{{ role_name }} | MacOSX | Install"
+  block:
+    - name: "{{ role_name }} | MacOSX | Require sudo password for .pkg install"
+      ansible.builtin.include_tasks: "{{ inventory_dir }}/pre_tasks/require_pkg_cask_sudo_password.yml"
+
+    - name: "{{ role_name }} | MacOSX | Install windows-app"
+      community.general.homebrew_cask:
+        name: "{{ role_config.brew_cask }}"
+        state: present
+        sudo_password: "{{ pkg_cask_sudo_password }}"
+      no_log: true
+  rescue:
+    - name: "{{ role_name }} | MacOSX | Installation failed"
+      ansible.builtin.debug:
+        msg: "⚠️  {{ role_name }} installation failed"

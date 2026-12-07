@@ -1,0 +1,7 @@
+---
+description: "Free and open-source office suite"
+category: "gui-productivity"
+tags: [libreoffice, office, documents, gui]
+cleanup_enabled: true
+brew_cask: "libreoffice"
+apt_package: "libreoffice"

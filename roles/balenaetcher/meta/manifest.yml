@@ -1,0 +1,6 @@
+---
+description: "Flash OS images to SD cards and USB drives"
+category: "gui-utilities"
+tags: [balenaetcher, etcher, flash, usb, sd-card, imaging, gui]
+cleanup_enabled: true
+brew_cask: "balenaetcher"

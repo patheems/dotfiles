@@ -1,0 +1,84 @@
+---
+# Schedules a reminder to run the `update`/`mup` alias commands
+# (roles/zsh/files/os/MacOSX/os_functions.zsh, roles/zsh/files/zsh/
+# aliases-common.zsh) via a launchd LaunchAgent, on the interval set by
+# update_reminder_interval_days (group_vars/all.yml). Deliberately just a
+# reminder dialog (see update-reminder-macos.sh.j2) rather than running the
+# update unattended - see git history for the unattended version and why
+# it was replaced. Mirrors roles/system/tasks/defaults/wallpaper.yml's
+# LaunchAgent pattern - see that file for why the plist has to live in
+# /Library/LaunchAgents (not ~/Library) and needs sudo to write, while the
+# agent itself still runs as the GUI user (not root) via the gui/<uid>
+# launchctl domain - required for `display dialog` to reach the user's
+# session at all.
+- name: "{{ role_name }} | MacOSX | Update reminder schedule"
+  block:
+    - name: "{{ role_name }} | MacOSX | Ensure dotfiles data directory exists"
+      ansible.builtin.file:
+        path: "{{ data_dir }}/dotfiles"
+        state: directory
+        mode: "0755"
+
+    - name: "{{ role_name }} | MacOSX | Template update-reminder script"
+      ansible.builtin.template:
+        src: update-reminder-macos.sh.j2
+        dest: "{{ data_dir }}/dotfiles/update-reminder.sh"
+        mode: "0755"
+
+    - name: "{{ role_name }} | MacOSX | Ensure log directory exists"
+      ansible.builtin.file:
+        path: "{{ ansible_facts['user_dir'] }}/Library/Logs"
+        state: directory
+        mode: "0755"
+
+    - name: "{{ role_name }} | MacOSX | Require sudo password for /Library/LaunchAgents"
+      # Needed either way - to write the plist when enabled, or to remove
+      # a previously-written one when toggled off below.
+      ansible.builtin.include_tasks: "{{ inventory_dir }}/pre_tasks/require_pkg_cask_sudo_password.yml"
+
+    - name: "{{ role_name }} | MacOSX | Ensure /Library/LaunchAgents directory exists"
+      become: true
+      vars:
+        ansible_become_password: "{{ pkg_cask_sudo_password }}"
+      ansible.builtin.file:
+        path: /Library/LaunchAgents
+        state: directory
+        mode: "0755"
+
+    - name: "{{ role_name }} | MacOSX | Template update-reminder LaunchAgent"
+      become: true
+      vars:
+        ansible_become_password: "{{ pkg_cask_sudo_password }}"
+      ansible.builtin.template:
+        src: com.dotfiles.updatereminder.plist.j2
+        dest: /Library/LaunchAgents/com.dotfiles.updatereminder.plist
+        mode: "0644"
+      when: update_reminder_enabled | default(true)
+
+    - name: "{{ role_name }} | MacOSX | Remove disabled update-reminder LaunchAgent plist"
+      become: true
+      vars:
+        ansible_become_password: "{{ pkg_cask_sudo_password }}"
+      ansible.builtin.file:
+        path: /Library/LaunchAgents/com.dotfiles.updatereminder.plist
+        state: absent
+      when: not (update_reminder_enabled | default(true))
+
+    # bootout unconditionally (like wallpaper.yml does) so a toggle from
+    # enabled -> disabled actually stops the agent, not just deletes the
+    # plist file on disk while the already-loaded job keeps firing.
+    - name: "{{ role_name }} | MacOSX | Bootout previous update-reminder LaunchAgent"
+      ansible.builtin.command:
+        argv: [launchctl, bootout, "gui/{{ ansible_facts['user_uid'] }}/com.dotfiles.updatereminder"]
+      changed_when: false
+      failed_when: false
+
+    - name: "{{ role_name }} | MacOSX | Bootstrap update-reminder LaunchAgent"
+      ansible.builtin.command:
+        argv: [launchctl, bootstrap, "gui/{{ ansible_facts['user_uid'] }}", "/Library/LaunchAgents/com.dotfiles.updatereminder.plist"]
+      changed_when: true
+      when: update_reminder_enabled | default(true)
+  rescue:
+    - name: "{{ role_name }} | MacOSX | Update reminder schedule configuration failed"
+      ansible.builtin.debug:
+        msg: "⚠️  {{ role_name }} update reminder schedule configuration failed"

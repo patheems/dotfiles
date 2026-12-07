@@ -1,0 +1,52 @@
+---
+- name: "{{ role_name }} | MacOSX | Terminal.app profile"
+  block:
+    - name: "{{ role_name }} | MacOSX | Check for Terminal profile"
+      ansible.builtin.stat:
+        path: "{{ role_path }}/files/terminal/Dotfiles-Catppuccin-Macchiato.terminal"
+      register: macos_terminal_profile
+
+    - name: "{{ role_name }} | MacOSX | Import Terminal.app profile"
+      ansible.builtin.command:
+        argv: [open, "{{ role_path }}/files/terminal/Dotfiles-Catppuccin-Macchiato.terminal"]
+      when: macos_terminal_profile.stat.exists
+      changed_when: true
+
+    - name: "{{ role_name }} | MacOSX | Wait for Terminal.app to process import"
+      ansible.builtin.pause:
+        seconds: 2
+      when: macos_terminal_profile.stat.exists
+
+    - name: "{{ role_name }} | MacOSX | Read imported profile name"
+      # `defaults read <path> name` silently appends ".plist" to any path
+      # that doesn't already end in it, so it was looking for a
+      # "...Dotfiles-Catppuccin-Macchiato.terminal.plist" that never
+      # existed and always failed (masked by failed_when: false below).
+      # plutil reads the plist content directly regardless of extension.
+      ansible.builtin.command:
+        argv: [plutil, -extract, name, raw, "{{ role_path }}/files/terminal/Dotfiles-Catppuccin-Macchiato.terminal"]
+      register: macos_terminal_profile_name
+      when: macos_terminal_profile.stat.exists
+      changed_when: false
+      failed_when: false
+
+    - name: "{{ role_name }} | MacOSX | Set as default Terminal profile"
+      community.general.osx_defaults:
+        domain: com.apple.Terminal
+        key: "Default Window Settings"
+        type: string
+        value: "{{ macos_terminal_profile_name.stdout | default('MyProfile', true) }}"
+      when: macos_terminal_profile.stat.exists
+
+    - name: "{{ role_name }} | MacOSX | Set as startup Terminal profile"
+      community.general.osx_defaults:
+        domain: com.apple.Terminal
+        key: "Startup Window Settings"
+        type: string
+        value: "{{ macos_terminal_profile_name.stdout | default('MyProfile', true) }}"
+      when: macos_terminal_profile.stat.exists
+  rescue:
+    - name: "{{ role_name }} | MacOSX | Terminal.app profile import failed"
+      ansible.builtin.debug:
+        msg: "⚠️  {{ role_name }} Terminal.app profile import failed"
+  tags: [system, terminal_app]

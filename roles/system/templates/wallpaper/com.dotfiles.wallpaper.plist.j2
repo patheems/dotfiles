@@ -1,0 +1,37 @@
+{# Rendered once per loop iteration (item.item == "day" or "night") by
+   roles/system/tasks/wallpaper.yml. item.files comes from the matching
+   ansible.builtin.find pass over that period's wallpaper folder. #}
+{% set wallpaper_time = macos_wallpaper_day_time if item.item == 'day' else macos_wallpaper_night_time %}
+{% set wallpaper_hour, wallpaper_minute = wallpaper_time.split(':') %}
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.dotfiles.wallpaper.{{ item.item }}</string>
+    <key>ProgramArguments</key>
+    <array>
+        {# Per-period script (set-wallpaper-{{ item.item }}.sh) has the image
+           path baked in - see roles/system/templates/wallpaper/set-wallpaper.sh.j2 #}
+        <string>{{ data_dir }}/dotfiles/set-wallpaper-{{ item.item }}.sh</string>
+    </array>
+    <key>StartCalendarInterval</key>
+    <dict>
+        <key>Hour</key>
+        <integer>{{ wallpaper_hour | int }}</integer>
+        <key>Minute</key>
+        <integer>{{ wallpaper_minute | int }}</integer>
+    </dict>
+    {# true so a login after the scheduled time already passed (Mac was off
+       or logged out at the trigger time) still picks up the right
+       wallpaper - set-wallpaper.sh.j2 guards on the current time being
+       inside its own day/night window so the off-window script no-ops
+       instead of both firing blindly on every login. #}
+    <key>RunAtLoad</key>
+    <true/>
+    <key>StandardOutPath</key>
+    <string>{{ ansible_facts['user_dir'] }}/Library/Logs/com.dotfiles.wallpaper.{{ item.item }}.log</string>
+    <key>StandardErrorPath</key>
+    <string>{{ ansible_facts['user_dir'] }}/Library/Logs/com.dotfiles.wallpaper.{{ item.item }}.log</string>
+</dict>
+</plist>

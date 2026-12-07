@@ -1,0 +1,6 @@
+[user]
+    name = {{ git_user_name }}
+    email = {{ pp_client_email.stdout | default('<CHANGE>', true) }}
+{% if (pp_client_signing_key.stdout | default('')) | length > 0 %}
+    signingkey = {{ pp_client_signing_key.stdout }}
+{% endif %}

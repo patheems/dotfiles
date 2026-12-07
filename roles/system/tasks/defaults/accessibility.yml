@@ -1,0 +1,21 @@
+---
+- name: "{{ role_name }} | MacOSX | Accessibility"
+  block:
+    - name: "{{ role_name }} | MacOSX | Enable three-finger drag (trackpad)"
+      community.general.osx_defaults:
+        domain: com.apple.AppleMultitouchTrackpad
+        key: TrackpadThreeFingerDrag
+        type: bool
+        value: true
+
+    - name: "{{ role_name }} | MacOSX | Enable three-finger drag (bluetooth trackpad)"
+      community.general.osx_defaults:
+        domain: com.apple.driver.AppleBluetoothMultitouch.trackpad
+        key: TrackpadThreeFingerDrag
+        type: bool
+        value: true
+  rescue:
+    - name: "{{ role_name }} | MacOSX | Accessibility configuration failed"
+      ansible.builtin.debug:
+        msg: "⚠️  {{ role_name }} accessibility configuration failed"
+  tags: [system, accessibility]

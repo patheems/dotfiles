@@ -1,0 +1,6 @@
+---
+description: "Manager for JetBrains IDEs"
+category: "gui-dev"
+tags: [jetbrains, ide, toolbox, gui]
+cleanup_enabled: true
+brew_cask: "jetbrains-toolbox"

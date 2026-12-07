@@ -1,0 +1,129 @@
+---
+# Best-effort snapshot of every file/directory this run might overwrite,
+# taken once before any role executes. Roles elsewhere in this repo copy
+# straight into $HOME / $XDG_CONFIG_HOME without Ansible's `backup: true`
+# option, so without this, a first run on a machine that already has these
+# files (e.g. a hand-edited .zshrc) would silently replace them with no way
+# back. `backup_dir` (group_vars/all.yml) exists for exactly this but was
+# previously unused by anything.
+#
+# This list must be kept in sync with every `copy`/`template` task in
+# roles/*/tasks/*.yml whose `dest:` writes into user_dir/config_dir - see
+# docs/ROLES.md.
+
+- name: "Backup | Compute this run's backup directory"
+  ansible.builtin.set_fact:
+    dotfiles_backup_run_dir: "{{ backup_dir }}/{{ ansible_date_time.iso8601_basic_short }}"
+
+- name: "Backup | Static list of files/directories roles may overwrite"
+  ansible.builtin.set_fact:
+    dotfiles_backup_static:
+      - .zshrc
+      - .zshenv
+      - .gitconfig
+      - .gitconfig_work
+      - .gitignore_global
+      - .config/git/commit_template
+      - .config/zsh
+      - .config/eza/config.yml
+      - .config/herdr/config.toml
+      - .config/mc/ini
+      - .config/mise/config.toml
+      - .config/starship/starship.toml
+      - .config/wezterm
+      - .claude/settings.json
+      - .claude/CLAUDE.md
+      - .claude/agents
+      - .claude/scripts
+      - .claude/skills
+
+- name: "Backup | Add per-client gitconfig files (roles/git)"
+  ansible.builtin.set_fact:
+    dotfiles_backup_git_clients: "{{ git_clients | default([]) | map(attribute='slug') | map('regex_replace', '^(.*)$', '.gitconfig_client_\\1') | list }}"
+
+- name: "Backup | Add per-key SSH public keys (roles/ssh)"
+  ansible.builtin.set_fact:
+    dotfiles_backup_ssh_keys: "{{ ((((pp | default({})).ssh | default({})).github | default({})).personal | default([])) | map(attribute='name') | map('regex_replace', '^(.*)$', '.ssh/\\1.pub') | list }}"
+
+- name: "Backup | Combine candidate list"
+  ansible.builtin.set_fact:
+    dotfiles_backup_candidates: "{{ dotfiles_backup_static + dotfiles_backup_git_clients + dotfiles_backup_ssh_keys }}"
+
+- name: "Backup | Stat each candidate"
+  ansible.builtin.stat:
+    path: "{{ ansible_facts['user_dir'] }}/{{ item }}"
+  loop: "{{ dotfiles_backup_candidates }}"
+  loop_control:
+    label: "{{ item }}"
+  register: dotfiles_backup_stats
+
+# stat() doesn't follow symlinks, so a broken symlink (e.g. stale state from
+# a pre-reorg dotfiles layout) still reports stat.exists: true - it's the
+# link itself that exists, even though its target doesn't. stat.readable
+# DOES resolve the target (it's an os.access() check), so it's false in
+# exactly that case. Without this guard, such an item sails past the
+# `when: item.stat.exists` gates below into the `copy` task, which - unlike
+# stat - has to actually read the target and fails hard with an unrescued
+# "Source not found", aborting the entire play before any role runs.
+# Confirmed against a real broken ~/.gitignore_global symlink.
+- name: "Backup | Warn about existing-but-unreadable candidates"
+  ansible.builtin.debug:
+    msg: >-
+      ⚠️  Skipping backup of {{ item.item }} - it exists but isn't readable
+      (likely a broken symlink). It will be overwritten with no backup copy.
+  loop: "{{ dotfiles_backup_stats.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+  when:
+    - item.stat.exists
+    - not item.stat.readable
+
+# The mkdir-then-copy tasks below are skipped entirely under --check: `file`
+# only *simulates* creating the run directory in check mode, so the
+# dependent `copy` tasks would then correctly report "destination directory
+# does not exist" - a confusing false-positive failure on every --dry-run,
+# not a real bug (a real, non-check run creates the directory for real and
+# works). There's nothing meaningful to preview here anyway.
+- name: "Backup | Ensure this run's backup directory exists"
+  ansible.builtin.file:
+    path: "{{ dotfiles_backup_run_dir }}"
+    state: directory
+    mode: "0700"
+  when: not ansible_check_mode
+
+- name: "Backup | Ensure destination subdirectories exist"
+  # copy does not create missing intermediate directories for a nested
+  # dest (e.g. .config/mc/ini needs .../<run_id>/.config/mc/ to exist
+  # first) - confirmed empirically, this isn't optional.
+  ansible.builtin.file:
+    path: "{{ dotfiles_backup_run_dir }}/{{ item.item if item.stat.isdir else (item.item | dirname) }}"
+    state: directory
+    mode: "0700"
+  loop: "{{ dotfiles_backup_stats.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+  when:
+    - not ansible_check_mode
+    - item.stat.exists
+    - item.stat.readable
+
+- name: "Backup | Copy existing ones into {{ backup_dir }}"
+  ansible.builtin.copy:
+    src: "{{ ansible_facts['user_dir'] }}/{{ item.item }}{{ '/' if item.stat.isdir else '' }}"
+    dest: "{{ dotfiles_backup_run_dir }}/{{ item.item }}{{ '/' if item.stat.isdir else '' }}"
+    remote_src: true
+  loop: "{{ dotfiles_backup_stats.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+  when:
+    - not ansible_check_mode
+    - item.stat.exists
+    - item.stat.readable
+
+- name: "Backup | Report"
+  ansible.builtin.debug:
+    msg: >-
+      {{ 'Would back up' if ansible_check_mode else 'Backed up' }}
+      {{ dotfiles_backup_stats.results | selectattr('stat.exists') | selectattr('stat.readable') | list | length }}
+      existing file(s)/directories{{ '' if ansible_check_mode else ' to ' ~ dotfiles_backup_run_dir }}
+  when: dotfiles_backup_stats.results | selectattr('stat.exists') | selectattr('stat.readable') | list | length > 0

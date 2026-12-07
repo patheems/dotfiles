@@ -1,0 +1,6 @@
+---
+description: "Container development environment"
+category: "gui-dev"
+tags: [docker, containers, gui]
+cleanup_enabled: true
+brew_cask: "docker-desktop"

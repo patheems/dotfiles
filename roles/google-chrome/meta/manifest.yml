@@ -1,0 +1,6 @@
+---
+description: "Web browser by Google"
+category: "gui-browser"
+tags: [chrome, google, browser, web, gui]
+brew_cask: "google-chrome"
+apt_package: "google-chrome-stable"

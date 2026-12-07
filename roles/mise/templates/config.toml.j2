@@ -1,0 +1,37 @@
+#jinja2: lstrip_blocks: True
+# Generated from roles/mise/meta/manifest.yml's mise_managed_tools list -
+# edit that file, not this rendered output, to add/change/pin a tool.
+
+[settings]
+# Always trust the project's mise.toml files
+experimental = true
+pipx.uvx = true
+
+##############################################################################
+# Tools
+##############################################################################
+[tools]
+{% for section in ['CLI Utilities', 'Shell Tools', 'Cloud Tools', 'Development Tools'] %}
+
+# ---------------------------------------------------------------------------
+# {{ section }}
+# ---------------------------------------------------------------------------
+{% for tool in mise_managed_tools | selectattr('mise_section', 'equalto', section) %}
+{% if not (tool.mise_skip_on_macos | default(false) and ansible_facts['distribution'] == 'MacOSX') %}
+
+# {{ tool.name }} - {{ tool.description }}
+{% set tool_key = tool.name if tool.name is match("^[A-Za-z0-9_-]+$") else tool.name | to_json %}
+{% set spec = tool.mise_version %}
+{% if tool.mise_macos_arch is defined and ansible_facts['distribution'] == 'MacOSX' %}
+{% set spec = (spec if spec is mapping else {'version': spec}) | combine({'arch': tool.mise_macos_arch}) %}
+{% endif %}
+{% if spec is mapping %}
+{{ tool_key }} = { {% for key, value in spec.items() %}{{ key }} = {{ value | to_json }}{{ ', ' if not loop.last else '' }}{% endfor %} }
+{% elif tool.mise_version is string %}
+{{ tool_key }} = "{{ tool.mise_version }}"
+{% else %}
+{{ tool_key }} = [{{ tool.mise_version | map('regex_replace', '^(.*)$', '"\\1"') | join(', ') }}]
+{% endif %}
+{% endif %}
+{% endfor %}
+{% endfor %}

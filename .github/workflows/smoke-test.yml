@@ -1,0 +1,46 @@
+name: Smoke test
+
+# Runs the real bootstrap script (bin/install.sh) against real macOS and
+# Ubuntu runners, scoped to a fast/core tag subset - not the full ~55-role
+# install, which is slow and pulls in a long tail of GUI casks that don't
+# meaningfully validate this repo's own logic (a failing Discord cask says
+# nothing about whether playbooks/main.yml or a role's tasks are broken).
+# Docker (see ../../Dockerfile) covers a disposable local Ubuntu loop;
+# macOS can't be containerized, so a real macos-latest runner is the only
+# way to smoke-test that path at all.
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "docs/**"
+      - "**/*.md"
+  pull_request:
+    paths-ignore:
+      - "docs/**"
+      - "**/*.md"
+  workflow_dispatch:
+
+# Read-only token: install.sh runs many third-party installers, so the token
+# must not be able to push even if one of them is compromised.
+permissions:
+  contents: read
+
+jobs:
+  smoke-test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Run core roles
+        run: |
+          ./bin/install.sh \
+            --no-clone \
+            --no-ask-become-pass \
+            --verbose \
+            --tags git,ssh,mise,zsh,starship,system,eza

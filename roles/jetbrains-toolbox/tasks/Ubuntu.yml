@@ -1,0 +1,4 @@
+---
+# JetBrains only publishes a tar.gz for Linux (no apt repo); not wired up
+# via Ansible yet since release URLs/versions change.
+# Manual install: https://www.jetbrains.com/toolbox-app/

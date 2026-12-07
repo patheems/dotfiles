@@ -1,0 +1,36 @@
+---
+# Runs unconditionally for every install, regardless of which role/`--tags`
+# triggered it (e.g. a plain `--tags onedrive` run hits this too) - Homebrew
+# evaluates every configured tap on every invocation, not just ones related
+# to whatever's actually being installed, so an untrusted tap prints its
+# "not trusted" warning on totally unrelated runs.
+#
+# The list below happens to be taps azd, azure-cli,
+# azure-functions-core-tools, and localstack (all mise-managed - see
+# roles/mise/meta/manifest.yml's mise_managed_tools list) resolve through, but this task itself isn't
+# mise-specific - it's just "make sure known third-party taps are trusted"
+# and belongs to whatever list of taps this dotfiles setup relies on.
+# Homebrew requires explicit trust for non-official taps/formulae/casks
+# (https://docs.brew.sh/Tap-Trust); official taps (e.g. homebrew/cask,
+# which is what roles/microsoft-onedrive installs from) are always auto-trusted and
+# never need this - see docs/TROUBLESHOOTING.md for the unrelated .pkg/sudo
+# issue that can still affect a cask from an official tap.
+
+- name: "Homebrew | Trust known third-party taps"
+  block:
+    - name: "Homebrew | Trust taps"
+      ansible.builtin.command:
+        argv: [brew, trust, --tap, "{{ item }}"]
+      loop:
+        - azure/azd
+        - azure/functions
+        - localstack/tap
+      loop_control:
+        label: "{{ item }}"
+      register: brew_trust_tap
+      changed_when: "'Already trusted' not in brew_trust_tap.stdout"
+  rescue:
+    - name: "Homebrew | Trusting taps failed"
+      ansible.builtin.debug:
+        msg: "⚠️  Trusting third-party Homebrew taps failed"
+  when: ansible_facts['distribution'] == 'MacOSX'

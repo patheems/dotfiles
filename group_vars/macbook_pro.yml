@@ -1,0 +1,7 @@
+---
+# Machine-specific settings
+macos_dock_autohide: false
+macos_dock_size: 48
+macos_dock_orientation: "right"
+macos_trackpad_scaling: 3.0
+macos_is_laptop: true

@@ -1,0 +1,6 @@
+---
+description: "API development and testing platform"
+category: "gui-dev"
+tags: [postman, api, testing, gui]
+cleanup_enabled: true
+brew_cask: "postman"

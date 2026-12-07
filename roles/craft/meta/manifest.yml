@@ -1,0 +1,6 @@
+---
+description: "Native document editor for notes and docs"
+category: "gui-productivity"
+tags: [craft, notes, documents, gui]
+cleanup_enabled: true
+brew_cask: "craft"

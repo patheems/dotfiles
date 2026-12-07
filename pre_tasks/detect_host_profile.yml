@@ -1,0 +1,76 @@
+---
+# Loads the per-host group_vars file (group_vars/mac_mini.yml or
+# group_vars/macbook_pro.yml) for whichever physical machine is actually
+# running the playbook.
+#
+# This can't use Ansible's normal group_vars auto-loading: both playbooks
+# target `hosts: localhost` (always ansible_connection=local, never a real
+# remote host), and `localhost` in the `hosts` inventory file is never a
+# member of a `mac_mini`/`macbook_pro` group - nor could it sensibly be,
+# since you can't pick a play's target host based on facts that are only
+# gathered once a play has already started connecting to that target. So
+# detection is hardware-based and the matching file is loaded directly via
+# include_vars.
+#
+# Uses `system_profiler SPHardwareDataType`'s human-readable "Model Name"
+# ("MacBook Pro" / "Mac mini"), NOT `sysctl -n hw.model` - that returns an
+# opaque board ID (e.g. "Mac15,8" on current Apple Silicon hardware) with no
+# "MacBook"/"Macmini" substring to match on post-2022 Macs.
+# roles/system/tasks/defaults/lockscreen.yml's own MacBook check (battery
+# display-sleep timing) already uses this same system_profiler approach,
+# not hw.model.
+
+- name: "Host profile | Detect hardware model name"
+  ansible.builtin.shell: "system_profiler SPHardwareDataType | awk -F': ' '/Model Name/ {print $2}'"
+  register: macos_hw_model
+  changed_when: false
+  check_mode: false
+  when: ansible_facts['distribution'] == 'MacOSX'
+
+- name: "Host profile | Determine profile name"
+  ansible.builtin.set_fact:
+    host_profile: >-
+      {%- if ansible_facts['distribution'] != 'MacOSX' -%}
+      none
+      {%- elif 'MacBook' in macos_hw_model.stdout -%}
+      macbook_pro
+      {%- elif 'Mac mini' in macos_hw_model.stdout -%}
+      mac_mini
+      {%- else -%}
+      none
+      {%- endif -%}
+
+- name: "Host profile | Check for a matching group_vars file"
+  ansible.builtin.stat:
+    path: "{{ inventory_dir }}/group_vars/{{ host_profile }}.yml"
+  register: host_profile_vars_file
+  when: host_profile != 'none'
+
+- name: "Host profile | Load group_vars/{{ host_profile }}.yml"
+  ansible.builtin.include_vars:
+    file: "{{ inventory_dir }}/group_vars/{{ host_profile }}.yml"
+  when:
+    - host_profile != 'none'
+    - host_profile_vars_file.stat.exists
+
+- name: "Host profile | Warn on unrecognized Mac model"
+  ansible.builtin.debug:
+    msg:
+      - "⚠️  Unrecognized Mac model ({{ macos_hw_model.stdout | default('unknown') }})."
+      - "Per-host settings (dock size, ComputerName/HostName/LocalHostName, etc.)"
+      - "will fall back to role defaults instead of a group_vars/<host>.yml file."
+      - "Add group_vars/<name>.yml and extend the model match in"
+      - "pre_tasks/detect_host_profile.yml if this is a new machine."
+  when:
+    - ansible_facts['distribution'] == 'MacOSX'
+    - host_profile == 'none'
+
+# Optional, gitignored per-machine overrides (group_vars/*.local.yml) for
+# values that shouldn't be published, such as hostnames. Loaded last so they
+# win over all.yml and the host profile file; missing files are skipped.
+- name: "Host profile | Load local overrides"
+  ansible.builtin.include_vars:
+    file: "{{ item }}"
+  with_fileglob:
+    - "{{ inventory_dir }}/group_vars/all.local.yml"
+    - "{{ inventory_dir }}/group_vars/{{ host_profile }}.local.yml"

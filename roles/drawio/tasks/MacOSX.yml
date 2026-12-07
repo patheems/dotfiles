@@ -1,0 +1,11 @@
+---
+- name: "{{ role_name }} | MacOSX | Install"
+  block:
+    - name: "{{ role_name }} | MacOSX | Install drawio"
+      community.general.homebrew_cask:
+        name: "{{ role_config.brew_cask }}"
+        state: present
+  rescue:
+    - name: "{{ role_name }} | MacOSX | Installation failed"
+      ansible.builtin.debug:
+        msg: "⚠️  {{ role_name }} installation failed"

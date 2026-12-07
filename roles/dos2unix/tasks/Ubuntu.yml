@@ -1,0 +1,13 @@
+---
+- name: "{{ role_name }} | Ubuntu | Install"
+  become: true
+  block:
+    - name: "{{ role_name }} | Ubuntu | Install dos2unix"
+      ansible.builtin.apt:
+        name: "{{ role_config.apt_package }}"
+        state: present
+        update_cache: true
+  rescue:
+    - name: "{{ role_name }} | Ubuntu | Installation failed"
+      ansible.builtin.debug:
+        msg: "⚠️  {{ role_name }} installation failed"

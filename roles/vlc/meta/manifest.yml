@@ -1,0 +1,7 @@
+---
+description: "Multimedia player"
+category: "gui-utilities"
+tags: [vlc, media, player, video, gui]
+cleanup_enabled: true
+brew_cask: "vlc"
+apt_package: "vlc"

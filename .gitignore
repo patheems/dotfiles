@@ -1,0 +1,23 @@
+# Ansible run logs
+debug.log
+scripts/debug.log
+*.retry
+
+# Local overrides
+group_vars/*.local.yml
+
+# Override global gitignore's bin/ exclusion for this repo
+!bin/
+/roles/betterdisplay/files/BetterDisplay.plist
+
+# OS and editor files
+.DS_Store
+.idea/
+.vscode/
+
+# Claude Code local settings
+.claude/settings.local.json
+
+# Wallpaper sets are third-party images without a redistribution licence;
+# keep them local only (the wallpaper tasks skip when the folder is missing)
+/roles/system/files/wallpaper/*/

@@ -1,0 +1,59 @@
+---
+# JetBrains Context CLI (jbcontext). There's no Homebrew formula and mise
+# doesn't know it, so this runs JetBrains' own installer. It installs per
+# user into ~/.jbcontext (no sudo) on both macOS and Linux, hence no OS
+# dispatch. --no-path-update stops it from appending to .zshrc/.bashrc
+# (roles/zsh owns those); the symlink below puts it on PATH through
+# ~/.local/bin, which .zshenv already exports.
+- name: "{{ role_name }} | Install"
+  vars:
+    jbcontext_url: "https://download.jetbrains.com/jetbrains-context/install.sh"
+    jbcontext_bin: "{{ ansible_facts['user_dir'] }}/.jbcontext/bin/jbcontext"
+    jbcontext_link: "{{ ansible_facts['user_dir'] }}/.local/bin/jbcontext"
+  block:
+    - name: "{{ role_name }} | Check for existing install"
+      ansible.builtin.stat:
+        path: "{{ jbcontext_bin }}"
+      register: jbcontext_installed
+
+    - name: "{{ role_name }} | Run installer"
+      when: not jbcontext_installed.stat.exists
+      block:
+        - name: "{{ role_name }} | Create temp file for installer"
+          ansible.builtin.tempfile:
+            suffix: "-jbcontext-install.sh"
+          register: jbcontext_installer
+
+        - name: "{{ role_name }} | Download installer"
+          ansible.builtin.get_url:
+            url: "{{ jbcontext_url }}"
+            dest: "{{ jbcontext_installer.path }}"
+            mode: "0700"
+            force: true
+
+        - name: "{{ role_name }} | Install jbcontext"
+          ansible.builtin.command:
+            argv: [bash, "{{ jbcontext_installer.path }}", --no-path-update]
+            creates: "{{ jbcontext_bin }}"
+      always:
+        - name: "{{ role_name }} | Remove installer"
+          ansible.builtin.file:
+            path: "{{ jbcontext_installer.path }}"
+            state: absent
+          when: jbcontext_installer.path is defined
+
+    - name: "{{ role_name }} | Ensure ~/.local/bin exists"
+      ansible.builtin.file:
+        path: "{{ jbcontext_link | dirname }}"
+        state: directory
+        mode: "0755"
+
+    - name: "{{ role_name }} | Link jbcontext into ~/.local/bin"
+      ansible.builtin.file:
+        src: "{{ jbcontext_bin }}"
+        dest: "{{ jbcontext_link }}"
+        state: link
+  rescue:
+    - name: "{{ role_name }} | Installation failed"
+      ansible.builtin.debug:
+        msg: "⚠️  {{ role_name }} installation failed"

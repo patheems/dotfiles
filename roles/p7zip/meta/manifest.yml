@@ -1,0 +1,7 @@
+---
+description: "POSIX port of 7-zip compression utility"
+category: "archive"
+tags: [p7zip, archive, compression]
+cleanup_enabled: true
+brew_package: "p7zip"
+apt_package: "p7zip-full"

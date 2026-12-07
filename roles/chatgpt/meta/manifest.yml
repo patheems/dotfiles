@@ -1,0 +1,6 @@
+---
+description: "OpenAI's official ChatGPT desktop app"
+category: "gui-ai"
+tags: [chatgpt, ai, openai, gui]
+cleanup_enabled: true
+brew_cask: "chatgpt"

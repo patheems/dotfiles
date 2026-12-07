@@ -1,0 +1,181 @@
+---
+- name: Dotfiles Cleanup
+  hosts: localhost
+  connection: local
+
+  vars:
+    cleanup_mode: "{{ _cleanup_mode | default('all') }}"
+    cleanup_role: "{{ _cleanup_role | default('') }}"
+    # bin/cleanup.sh passes -e "_cleanup_tags=['tag1','tag2']" - Ansible's -e
+    # k=v parser (unlike -e '{...}' JSON) does NOT structurally parse that
+    # into a list, it stays the literal string "['tag1','tag2']". Confirmed
+    # empirically: `available_roles[item].tags | intersect(cleanup_tags)`
+    # silently returned [] for every role, so `--tags` matched nothing.
+    # from_yaml turns that string back into a real list when needed, and is
+    # a no-op passthrough on an already-real list (e.g. from -e '{...}' JSON).
+    cleanup_tags: "{{ (_cleanup_tags | from_yaml) if (_cleanup_tags | default([]) is string) else (_cleanup_tags | default([])) }}"
+    skip_confirmation: "{{ _skip_confirmation | default(false) }}"
+
+  pre_tasks:
+    # Not currently consumed by anything in this playbook (no role-selection
+    # logic here depends on per-host vars), but included for parity with
+    # playbooks/main.yml and so future per-host cleanup exceptions have it
+    # available without another wiring pass.
+    # import_tasks (static), not include_tasks (dynamic) - see the matching
+    # comment in playbooks/main.yml. tags: always on a dynamic include_tasks
+    # call does not propagate to that file's own tasks, so this would be
+    # silently skipped under any ansible-level `--tags` filter.
+    - name: Detect host profile and load its per-machine group_vars
+      ansible.builtin.import_tasks: "../pre_tasks/detect_host_profile.yml"
+      tags: always
+
+    # Populates `available_roles` (role name -> parsed meta/manifest.yml) and
+    # `role_catalog_names` (all non-underscore role directory names) - the
+    # same catalog, same file, playbooks/main.yml uses to resolve `--tags`
+    # against a role's category/tags for install-time selection. Kept as
+    # one shared reader so both playbooks match tags/category identically.
+    - name: Load the per-role manifest/tag catalog
+      ansible.builtin.import_tasks: "../pre_tasks/load_role_catalog.yml"
+      tags: always
+
+    - name: Alias role_catalog_names as all_role_names (cleanup's historical name)
+      set_fact:
+        all_role_names: "{{ role_catalog_names }}"
+      tags: always
+
+    # Tools mise manages (not a Homebrew role - see AGENTS.md) get their cleanup
+    # metadata from roles/mise/meta/manifest.yml's mise_managed_tools list instead
+    # of a roles/<name>/ directory, since none exists for them by design.
+    - name: Check for the mise-managed tools manifest
+      ansible.builtin.stat:
+        path: "{{ inventory_dir }}/roles/mise/meta/manifest.yml"
+      register: mise_cleanup_manifest
+      tags: always
+
+    - name: Load mise-managed tools manifest
+      set_fact:
+        mise_cleanup_tools: "{{ (lookup('file', mise_cleanup_manifest.stat.path) | from_yaml).mise_managed_tools | default([]) }}"
+      when: mise_cleanup_manifest.stat.exists
+      tags: always
+
+    - name: Merge mise-managed tools into available_roles as cleanup-eligible units
+      set_fact:
+        # cleanup_enabled defaults to true, but an explicit cleanup_enabled: false
+        # on an individual tool entry (e.g. starship, zoxide - see AGENTS.md /
+        # roles/mise/meta/manifest.yml comments for why) must win. Do NOT swap this
+        # to `item | combine({'cleanup_enabled': true, ...})` - combine()'s
+        # right-hand side always wins, so that would force every tool to true
+        # and silently ignore any per-tool override.
+        available_roles: "{{ available_roles | default({}) |
+          combine({ item.name: ({'cleanup_enabled': true} | combine(item) | combine({'mise_managed': true})) }) }}"
+      loop: "{{ mise_cleanup_tools | default([]) }}"
+      loop_control:
+        label: "{{ item.name }}"
+      when: mise_cleanup_manifest.stat.exists
+      tags: always
+
+    - name: Compute cleanup-eligible unit names (role directories + mise-managed tools)
+      set_fact:
+        # unique: some roles (herdr, eza, starship) only deploy app config and
+        # have no meta/manifest.yml of their own, but their binary is also a
+        # mise-managed tool of the same name - so the name legitimately shows
+        # up in both lists. Without dedup, cleanup_mode=tags would append them
+        # to roles_to_cleanup twice (harmless but wasteful/confusing output).
+        cleanup_unit_names: "{{ (all_role_names + (mise_cleanup_tools | default([]) | map(attribute='name') | list)) | unique }}"
+      tags: always
+
+    - name: Validate cleanup mode
+      assert:
+        that:
+          - cleanup_mode in ['all', 'role', 'tags']
+        fail_msg: "cleanup_mode must be 'all', 'role', or 'tags'"
+      tags: always
+
+    - name: Validate role name when cleanup_mode is 'role'
+      assert:
+        that:
+          - cleanup_role != ''
+          - cleanup_role in cleanup_unit_names
+        fail_msg: "cleanup_role must be specified and exist as a role directory or a mise-managed tool"
+      when: cleanup_mode == 'role'
+      tags: always
+
+    - name: Validate tags when cleanup_mode is 'tags'
+      assert:
+        that:
+          - cleanup_tags | length > 0
+        fail_msg: "cleanup_tags must be provided when cleanup_mode is 'tags'"
+      when: cleanup_mode == 'tags'
+      tags: always
+
+    - name: Filter roles for cleanup - ALL roles with cleanup_enabled
+      set_fact:
+        roles_to_cleanup: "{{ available_roles |
+          dict2items |
+          selectattr('key', 'in', cleanup_unit_names) |
+          selectattr('value.cleanup_enabled', 'equalto', true) |
+          map(attribute='key') |
+          list }}"
+      when: cleanup_mode == 'all'
+      tags: always
+
+    - name: Filter roles for cleanup - SPECIFIC ROLE
+      set_fact:
+        roles_to_cleanup: "{{ [cleanup_role]
+          if (cleanup_role in available_roles
+          and available_roles[cleanup_role].cleanup_enabled | default(false))
+          else [] }}"
+      when: cleanup_mode == 'role'
+      tags: always
+
+    - name: Filter roles for cleanup - BY TAGS
+      set_fact:
+        roles_to_cleanup: []
+      when: cleanup_mode == 'tags'
+      tags: always
+
+    - name: Build roles list by tags
+      set_fact:
+        roles_to_cleanup: "{{ roles_to_cleanup + [item] }}"
+      loop: "{{ cleanup_unit_names }}"
+      when:
+        - cleanup_mode == 'tags'
+        - item in available_roles
+        - available_roles[item].cleanup_enabled | default(false)
+        - available_roles[item].tags is defined
+        - (available_roles[item].tags | intersect(cleanup_tags)) | length > 0
+      tags: always
+
+    - name: Display cleanup plan
+      debug:
+        msg: |
+          Cleanup Mode: {{ cleanup_mode }}
+          {% if ansible_check_mode %}[DRY-RUN] No changes will be made{% endif %}
+          Roles to cleanup ({{ roles_to_cleanup | length }}): {{ roles_to_cleanup | join(', ') }}
+      tags: always
+
+    - name: Confirm cleanup
+      pause:
+        prompt: "Press Enter to continue with cleanup or Ctrl+C to abort"
+      when:
+        - roles_to_cleanup | length > 0
+        - not skip_confirmation | bool
+        - not ansible_check_mode
+      tags: always
+
+  tasks:
+    - name: Run cleanup for each role
+      include_role:
+        name: cleanup
+        apply:
+          check_mode: "{{ ansible_check_mode }}"
+      vars:
+        role_to_cleanup: "{{ role_name }}"
+        role_config: "{{ available_roles[role_name] }}"
+      loop: "{{ roles_to_cleanup }}"
+      loop_control:
+        loop_var: role_name
+        label: "{{ role_name }}"
+      when: roles_to_cleanup | length > 0
+      tags:
+        - cleanup

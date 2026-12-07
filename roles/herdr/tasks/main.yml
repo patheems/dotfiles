@@ -1,0 +1,67 @@
+---
+- name: "{{ role_name }} | Configure"
+  block:
+    - name: "{{ role_name }} | Ensure config directory"
+      ansible.builtin.file:
+        path: "{{ config_dir }}/herdr"
+        state: directory
+        mode: "0755"
+
+    - name: "{{ role_name }} | Copy config"
+      ansible.builtin.copy:
+        src: "{{ role_path }}/files/config.toml"
+        dest: "{{ config_dir }}/herdr/config.toml"
+        mode: "0644"
+
+    - name: "{{ role_name }} | Read bundled agent skill"
+      # `herdr --skill` prints the SKILL.md shipped with this binary, so the
+      # installed skill always matches the installed herdr version.
+      ansible.builtin.command: herdr --skill
+      register: herdr_skill
+      changed_when: false
+
+    - name: "{{ role_name }} | Ensure Claude Code skill directory"
+      ansible.builtin.file:
+        path: "{{ ansible_facts['user_dir'] }}/.claude/skills/herdr"
+        state: directory
+        mode: "0755"
+
+    - name: "{{ role_name }} | Install agent skill for Claude Code"
+      ansible.builtin.copy:
+        content: "{{ herdr_skill.stdout }}\n"
+        dest: "{{ ansible_facts['user_dir'] }}/.claude/skills/herdr/SKILL.md"
+        mode: "0644"
+
+    - name: "{{ role_name }} | Install theme picker plugin"
+      # Pinned to a specific commit (rather than tracking the branch head)
+      # so re-runs are reproducible and a compromised upstream update can't
+      # silently change what this playbook installs.
+      ansible.builtin.command: >-
+        herdr plugin install qintmb/herdr-theme-picker
+        --ref 0595122c5bfbf412f88087f6719bdc8f85de8700 --yes
+      register: herdr_theme_picker
+      changed_when: herdr_theme_picker.rc == 0
+
+    - name: "{{ role_name }} | Install reviewr plugin"
+      # Pinned for the same reason as the theme picker above.
+      ansible.builtin.command: >-
+        herdr plugin install persiyanov/herdr-reviewr
+        --ref bb71050caa5d3a0b1a414527783eb7a772447f9f --yes
+      register: herdr_reviewr
+      changed_when: herdr_reviewr.rc == 0
+
+    - name: "{{ role_name }} | Ensure reviewr config directory"
+      ansible.builtin.file:
+        path: "{{ config_dir }}/herdr/plugins/config/persiyanov.reviewr"
+        state: directory
+        mode: "0755"
+
+    - name: "{{ role_name }} | Copy reviewr config"
+      ansible.builtin.copy:
+        src: "{{ role_path }}/files/plugins/persiyanov.reviewr/config.toml"
+        dest: "{{ config_dir }}/herdr/plugins/config/persiyanov.reviewr/config.toml"
+        mode: "0644"
+  rescue:
+    - name: "{{ role_name }} | Configuration failed"
+      ansible.builtin.debug:
+        msg: "⚠️  {{ role_name }} configuration failed"

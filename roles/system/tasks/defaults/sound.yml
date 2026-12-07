@@ -1,0 +1,20 @@
+---
+- name: "{{ role_name }} | MacOSX | Sound"
+  block:
+    - name: "{{ role_name }} | MacOSX | Disable startup sound"
+      become: true
+      ansible.builtin.command:
+        argv: [nvram, "StartupMute=%01"]
+      changed_when: true
+
+    - name: "{{ role_name }} | MacOSX | Disable system UI sound effects"
+      community.general.osx_defaults:
+        domain: NSGlobalDomain
+        key: com.apple.sound.uiaudio.enabled
+        type: int
+        value: 0
+  rescue:
+    - name: "{{ role_name }} | MacOSX | Sound configuration failed"
+      ansible.builtin.debug:
+        msg: "⚠️  {{ role_name }} sound configuration failed"
+  tags: [system, sound]

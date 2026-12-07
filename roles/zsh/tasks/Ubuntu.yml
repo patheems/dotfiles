@@ -1,0 +1,70 @@
+---
+- name: "{{ role_name }} | Ubuntu | Configure zsh"
+  block:
+    - name: "{{ role_name }} | Ubuntu | Check if zsh is already installed"
+      ansible.builtin.command: which zsh
+      register: zsh_check
+      changed_when: false
+      failed_when: false
+
+    - name: "{{ role_name }} | Ubuntu | Get current shell"
+      ansible.builtin.command: echo $SHELL
+      register: current_shell
+      changed_when: false
+
+    # System-wide installation with sudo
+    - name: "{{ role_name }} | Ubuntu | System installation"
+      when: can_install_packages | default(false)
+      block:
+        - name: "{{ role_name }} | Ubuntu | Install zsh"
+          ansible.builtin.apt:
+            name: zsh
+            state: present
+          become: true
+          when: zsh_check.rc != 0
+          register: zsh_system_install
+
+        - name: "{{ role_name }} | Ubuntu | Set default shell"
+          ansible.builtin.user:
+            name: "{{ ansible_facts['user_id'] }}"
+            shell: /usr/bin/zsh
+          become: true
+          when:
+            - zsh_check.rc == 0 or (zsh_system_install is defined and zsh_system_install is succeeded)
+            - '"/zsh" not in current_shell.stdout'
+          register: zsh_shell_change
+
+      rescue:
+        - name: "{{ role_name }} | Ubuntu | System installation failed"
+          ansible.builtin.debug:
+            msg: "⚠️  System installation failed - continuing with existing setup"
+
+    # Manual installation notice for environments without sudo
+    - name: "{{ role_name }} | Ubuntu | Manual installation notice"
+      ansible.builtin.debug:
+        msg:
+          - "⚠️  Zsh is not installed and sudo is not available"
+          - ""
+          - "To install zsh, run one of:"
+          - "  sudo apt install zsh"
+          - "  Or contact your system administrator"
+          - ""
+          - "Current shell: {{ current_shell.stdout }}"
+      when:
+        - not (can_install_packages | default(false))
+        - zsh_check.rc != 0
+
+    # Report status
+    - name: "{{ role_name }} | Ubuntu | Report installation status"
+      ansible.builtin.debug:
+        msg:
+          - "Zsh installation status:"
+          - "  Previously installed: {{ '✓' if zsh_check.rc == 0 else '✗' }}"
+          - "  System installation: {{ '✓' if zsh_system_install is defined and zsh_system_install is succeeded else '✗ (no sudo)' if not (can_install_packages | default(false)) else 'N/A' }}"
+          - "  Default shell changed: {{ '✓' if zsh_shell_change is defined and zsh_shell_change is succeeded else '✗ (requires sudo)' if not (can_install_packages | default(false)) else 'No change needed' }}"
+          - "  Current shell: {{ current_shell.stdout }}"
+
+  rescue:
+    - name: "{{ role_name }} | Ubuntu | Configuration failed"
+      ansible.builtin.debug:
+        msg: "⚠️  {{ role_name }} configuration encountered errors"

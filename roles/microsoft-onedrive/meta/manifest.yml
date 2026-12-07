@@ -1,0 +1,7 @@
+---
+description: "Microsoft cloud storage client"
+category: "gui-storage"
+tags: [onedrive, cloud, storage, microsoft, gui]
+cleanup_enabled: true
+brew_cask: "onedrive"
+apt_package: "onedrive"

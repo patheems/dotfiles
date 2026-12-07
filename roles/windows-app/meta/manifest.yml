@@ -1,0 +1,6 @@
+---
+description: "Connect to Windows PCs and Azure Virtual Desktop"
+category: "gui-utilities"
+tags: [windows, rdp, remote, gui]
+cleanup_enabled: true
+brew_cask: "windows-app"

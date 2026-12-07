@@ -1,0 +1,28 @@
+---
+# Nerd Fonts has no apt repo; GitHub's "latest" release alias gives a stable,
+# non-versioned download URL for each font zip.
+- name: "{{ role_name }} | Ubuntu | Install"
+  block:
+    - name: "{{ role_name }} | Ubuntu | Ensure local fonts directory exists"
+      ansible.builtin.file:
+        path: "{{ data_dir }}/fonts"
+        state: directory
+        mode: "0755"
+
+    - name: "{{ role_name }} | Ubuntu | Download and extract nerd fonts"
+      ansible.builtin.unarchive:
+        src: "https://github.com/ryanoasis/nerd-fonts/releases/latest/download/{{ item }}.zip"
+        dest: "{{ data_dir }}/fonts"
+        remote_src: true
+      loop:
+        - Hack
+        - JetBrainsMono
+        - NerdFontsSymbolsOnly
+
+    - name: "{{ role_name }} | Ubuntu | Refresh font cache"
+      ansible.builtin.command: fc-cache -f "{{ data_dir }}/fonts"
+      changed_when: true
+  rescue:
+    - name: "{{ role_name }} | Ubuntu | Installation failed"
+      ansible.builtin.debug:
+        msg: "⚠️  {{ role_name }} installation failed"

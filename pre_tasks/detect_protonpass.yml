@@ -1,0 +1,38 @@
+---
+# Detects whether the Proton Pass CLI (pass-cli) is installed and
+# authenticated, so roles can decide whether to pull secrets from it.
+# Detection only - installation itself is offered interactively by
+# bin/install.sh's macos_setup (mirroring how it installs Homebrew), so it
+# happens once, before Ansible ever runs, rather than needing a dedicated
+# role. Runs as a playbook pre_task (not a role) so the facts are available
+# to every role regardless of alphabetical run order - roles/git otherwise
+# runs before any role that might have set them.
+
+- name: "Proton Pass | Initialize facts"
+  ansible.builtin.set_fact:
+    pp_installed: false
+    pp_authenticated: false
+
+- name: "Proton Pass | Detect CLI"
+  ansible.builtin.command:
+    cmd: which pass-cli
+  changed_when: false
+  failed_when: false
+  register: pp_binary_check
+
+- name: "Proton Pass | Register installation state"
+  ansible.builtin.set_fact:
+    pp_installed: "{{ pp_binary_check.rc == 0 }}"
+
+- name: "Proton Pass | Detect authentication state"
+  ansible.builtin.command:
+    cmd: pass-cli info
+  changed_when: false
+  failed_when: false
+  register: pp_info
+  when: pp_installed
+
+- name: "Proton Pass | Register authentication state"
+  ansible.builtin.set_fact:
+    pp_authenticated: "{{ pp_info.rc | default(1) == 0 }}"
+  when: pp_installed

@@ -1,0 +1,6 @@
+---
+description: "Smooth scrolling and mouse customization"
+category: "gui-utilities"
+tags: [mos, mouse, scroll, utilities, gui]
+cleanup_enabled: true
+brew_cask: "mos"

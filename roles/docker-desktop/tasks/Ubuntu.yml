@@ -1,0 +1,6 @@
+---
+# Docker Desktop for Linux only ships as a versioned .deb download from
+# docker.com (no apt repo); not wired up via Ansible yet since release
+# URLs/versions change. See https://docs.docker.com/desktop/setup/install/linux/
+# Note: the docker CLI/engine itself (without Desktop) is already managed by
+# the "docker" entry in group_vars/all.yml via Homebrew on macOS.

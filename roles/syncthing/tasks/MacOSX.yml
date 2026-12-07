@@ -1,0 +1,20 @@
+---
+- name: "{{ role_name }} | MacOSX | Install"
+  block:
+    - name: "{{ role_name }} | MacOSX | Install syncthing"
+      community.general.homebrew:
+        name: "{{ role_config.brew_package }}"
+        state: present
+
+    # Headless daemon, not the syncthing-app cask - managed via `brew
+    # services` (launchd) so it starts at login on both machines without a
+    # menu-bar GUI. Config/pairing is done once via the web UI at
+    # localhost:8384 after this runs.
+    - name: "{{ role_name }} | MacOSX | Start syncthing service"
+      community.general.homebrew_services:
+        name: "{{ role_config.brew_package }}"
+        state: present
+  rescue:
+    - name: "{{ role_name }} | MacOSX | Installation failed"
+      ansible.builtin.debug:
+        msg: "⚠️  {{ role_name }} installation failed"

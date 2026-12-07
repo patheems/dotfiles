@@ -1,0 +1,7 @@
+---
+description: "Internet file retriever"
+category: "network"
+tags: [wget, download, network]
+cleanup_enabled: true
+brew_package: "wget"
+apt_package: "wget"

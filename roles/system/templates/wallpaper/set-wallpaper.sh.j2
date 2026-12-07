@@ -1,0 +1,59 @@
+#!/bin/bash
+# Sets the desktop picture on every display via System Events. Installed as
+# set-wallpaper-{{ item.item }}.sh by the "Template wallpaper-setting scripts"
+# task (roles/system/tasks/defaults/wallpaper.yml) and invoked by the
+# com.dotfiles.wallpaper.{{ item.item }} LaunchAgent - the day/night suffix
+# on the filename (rather than a shared script + argv path) is so the two
+# schedules show up as distinct processes in Activity Monitor / Background
+# Items instead of two identical "set-wallpaper.sh" entries.
+#
+# RunAtLoad means BOTH the day and night script fire on every login,
+# regardless of clock time (e.g. logging in at 10:00 fires both, even though
+# only day should apply) - so each one first checks whether "now" actually
+# falls inside its own window and no-ops otherwise. This also lets a login
+# after the scheduled StartCalendarInterval time already passed (Mac was off
+# or logged out at 08:00, user logs in at 10:00) still pick up the correct
+# wallpaper instead of waiting for the next exact trigger.
+set -euo pipefail
+
+# The plist has to live in /Library/LaunchAgents rather than
+# ~/Library/LaunchAgents (see wallpaper.yml's "Require sudo password" task
+# for why), but macOS loads everything in /Library/LaunchAgents into EVERY
+# interactively logged in user's session, not just the one this was set up
+# for - so on a shared Mac, another user logging in would also fire this
+# and get their desktop changed. Guard here instead: no-op unless the user
+# actually running the script is the one it was templated for.
+TARGET_USER="{{ lookup('env', 'USER') }}"
+if [[ "$(id -un)" != "$TARGET_USER" ]]; then
+  echo "Running as $(id -un), not $TARGET_USER - skipping."
+  exit 0
+fi
+
+IMAGE="{{ item.files | map(attribute='path') | sort | first }}"
+
+# Force base 10 (a leading zero, e.g. "08", is otherwise read as invalid octal).
+NOW_MINUTES=$(( 10#$(date +%H) * 60 + 10#$(date +%M) ))
+DAY_MINUTES={{ (macos_wallpaper_day_time.split(':')[0] | int) * 60 + (macos_wallpaper_day_time.split(':')[1] | int) }}
+NIGHT_MINUTES={{ (macos_wallpaper_night_time.split(':')[0] | int) * 60 + (macos_wallpaper_night_time.split(':')[1] | int) }}
+
+{% if item.item == 'day' %}
+# Day window is [day_time, night_time). Skip if we're outside it.
+if (( NOW_MINUTES < DAY_MINUTES || NOW_MINUTES >= NIGHT_MINUTES )); then
+  echo "Not currently day (now=${NOW_MINUTES}m, window=${DAY_MINUTES}-${NIGHT_MINUTES}m) - skipping."
+  exit 0
+fi
+{% else %}
+# Night window is [night_time, day_time) wrapped over midnight, i.e.
+# everything outside the day window. Skip if we're inside the day window.
+if (( NOW_MINUTES >= DAY_MINUTES && NOW_MINUTES < NIGHT_MINUTES )); then
+  echo "Not currently night (now=${NOW_MINUTES}m, day window=${DAY_MINUTES}-${NIGHT_MINUTES}m) - skipping."
+  exit 0
+fi
+{% endif %}
+
+if [[ ! -f "$IMAGE" ]]; then
+  echo "Wallpaper image not found: $IMAGE" >&2
+  exit 1
+fi
+
+osascript -e "tell application \"System Events\" to tell every desktop to set picture to POSIX file \"${IMAGE}\""

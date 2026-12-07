@@ -1,0 +1,3 @@
+---
+# Proton publishes an official apt repo (protonvpn-stable-release), not wired
+# up via Ansible yet. See https://protonvpn.com/support/linux-vpn-setup/

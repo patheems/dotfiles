@@ -1,0 +1,6 @@
+---
+description: "Professional image editing and design software"
+category: "gui-productivity"
+tags: [affinity, design, graphics, gui]
+cleanup_enabled: true
+brew_cask: "affinity"

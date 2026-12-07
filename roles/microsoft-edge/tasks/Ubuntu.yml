@@ -1,0 +1,46 @@
+---
+# Official Microsoft Edge apt repo: https://packages.microsoft.com/repos/edge
+# - already correctly arch-restricted below (`arch=amd64`), unlike
+# roles/signal's repo line, which was missing that restriction entirely.
+# Microsoft has just never published an arm64 build of microsoft-edge-stable
+# - confirmed via https://packages.microsoft.com/repos/edge/dists/stable/
+# main/binary-arm64/Packages, which is empty for this package even though
+# the repo's top-level Release file advertises arm64/armhf support (for
+# other Microsoft packages hosted there). So on a non-amd64 host this needs
+# the same graceful skip roles/signal got, not another repo-line fix.
+- name: "{{ role_name }} | Ubuntu | Install"
+  become: true
+  when: ansible_facts['architecture'] == 'x86_64'
+  block:
+    - name: "{{ role_name }} | Ubuntu | Ensure keyrings directory exists"
+      ansible.builtin.file:
+        path: /etc/apt/keyrings
+        state: directory
+        mode: "0755"
+
+    - name: "{{ role_name }} | Ubuntu | Add Microsoft signing key"
+      ansible.builtin.get_url:
+        url: https://packages.microsoft.com/keys/microsoft.asc
+        dest: /etc/apt/keyrings/microsoft.asc
+        mode: "0644"
+
+    - name: "{{ role_name }} | Ubuntu | Add Microsoft Edge apt repository"
+      ansible.builtin.apt_repository:
+        repo: "deb [arch=amd64 signed-by=/etc/apt/keyrings/microsoft.asc] https://packages.microsoft.com/repos/edge stable main"
+        filename: microsoft-edge
+        state: present
+
+    - name: "{{ role_name }} | Ubuntu | Install microsoft-edge-stable"
+      ansible.builtin.apt:
+        name: "{{ role_config.apt_package }}"
+        state: present
+        update_cache: true
+  rescue:
+    - name: "{{ role_name }} | Ubuntu | Installation failed"
+      ansible.builtin.debug:
+        msg: "⚠️  {{ role_name }} installation failed"
+
+- name: "{{ role_name }} | Ubuntu | Skip on unsupported architecture"
+  ansible.builtin.debug:
+    msg: "⚠️  {{ role_name }} skipped - Microsoft Edge has no Linux arm64 build (host architecture: {{ ansible_facts['architecture'] }})"
+  when: ansible_facts['architecture'] != 'x86_64'

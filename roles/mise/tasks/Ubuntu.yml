@@ -1,0 +1,32 @@
+---
+- name: "{{ role_name }} | Ubuntu | Install"
+  block:
+    - name: "{{ role_name }} | Ubuntu | Install mise"
+      ansible.builtin.shell: |
+        curl https://mise.run | sh
+      args:
+        creates: "{{ ansible_facts['user_dir'] }}/.local/bin/mise"
+  rescue:
+    - name: "{{ role_name }} | Ubuntu | Installation failed"
+      ansible.builtin.debug:
+        msg: "⚠️  {{ role_name }} installation failed"
+
+- name: "{{ role_name }} | Ubuntu | Install platform-specific dependencies"
+  block:
+    - name: Update apt cache
+      ansible.builtin.apt:
+        update_cache: yes
+      become: true
+
+    - name: "{{ role_name }} | Ubuntu | Install .NET dependencies"
+      ansible.builtin.apt:
+        name:
+          - libicu-dev
+          - liblttng-ust1 # or liblttng-ust0 on older Ubuntu
+          - libssl-dev
+        state: present
+      become: true
+  rescue:
+    - name: "{{ role_name }} | Ubuntu | Installation .NET dependencies failed"
+      ansible.builtin.debug:
+        msg: "⚠️  .NET dependencies installation failed"

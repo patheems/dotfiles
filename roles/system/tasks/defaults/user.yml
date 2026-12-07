@@ -1,0 +1,162 @@
+---
+- name: "{{ role_name }} | MacOSX | Fast User Switching"
+  become: true
+  block:
+    - name: "{{ role_name }} | MacOSX | Enable Fast User Switching (system-wide)"
+      community.general.osx_defaults:
+        domain: /Library/Preferences/.GlobalPreferences
+        key: MultipleSessionEnabled
+        type: bool
+        value: 1
+
+    - name: "{{ role_name }} | MacOSX | Show the Fast User Switching menu bar item"
+      # com.apple.controlcenter's UserSwitcher is what actually controls
+      # visibility on current macOS (the standalone MultipleSessionEnabled
+      # key above stopped being reliable on its own as of Big Sur) - and
+      # per-user (-currentHost), not root: writing it as root lands in
+      # root's own preferences, not the logged-in user's session.
+      # 1 = Control Center, 2 = Menu Bar, 3 = both, 8 = hidden.
+      community.general.osx_defaults:
+        domain: com.apple.controlcenter
+        host: currentHost
+        key: UserSwitcher
+        type: int
+        value: 2
+      become: false
+
+    - name: "{{ role_name }} | MacOSX | Display short account name in the switcher menu"
+      # 0 = Full Name, 1 = Account Name (short name), 2 = Icon (default).
+      # Per-user like UserSwitcher above, same reasoning.
+      community.general.osx_defaults:
+        domain: .GlobalPreferences
+        key: userMenuExtraStyle
+        type: int
+        value: 1
+      become: false
+  rescue:
+    - name: "{{ role_name }} | MacOSX | Fast User Switching configuration failed"
+      ansible.builtin.debug:
+        msg: "⚠️  {{ role_name }} fast user switching configuration failed"
+  when: macos_fast_user_switching | default(false)
+  tags: [system, fast_user_switching]
+
+- name: "{{ role_name }} | MacOSX | Look up profile picture item in Proton Pass"
+  # pp.system.profile_picture (group_vars/all.yml) names a Proton Pass item
+  # by vault/title rather than a pass://.../field URI - attachments aren't
+  # addressed by field, they need item view's --vault-name/--item-title
+  # flags directly. Same reasoning as macos_contact_phone for keeping this
+  # out of git entirely: a face photo shouldn't live in a public repo.
+  ansible.builtin.command:
+    argv:
+      - pass-cli
+      - item
+      - view
+      - --vault-name
+      - "{{ pp.system.profile_picture.vault_name }}"
+      - --item-title
+      - "{{ pp.system.profile_picture.item_title }}"
+      - --output
+      - json
+  register: pp_profile_picture_item
+  become: false
+  changed_when: false
+  failed_when: false
+  no_log: true
+  when:
+    - pp_authenticated | default(false)
+    - pp.system.profile_picture is defined
+
+- name: "{{ role_name }} | MacOSX | Parse Proton Pass response"
+  # Split from the attachment-extraction step below so a skipped/failed
+  # lookup (unauthenticated, --check mode, item not found) can't crash
+  # from_json on an empty stdout - default('{}') keeps this step always safe
+  # to run, regardless of whether the lookup task above actually executed.
+  ansible.builtin.set_fact:
+    pp_profile_picture_data: "{{ pp_profile_picture_item.stdout | default('{}') | from_json }}"
+  no_log: true
+  when: pp_profile_picture_item is defined
+
+- name: "{{ role_name }} | MacOSX | Parse profile picture attachment metadata"
+  # attachments[0] - schema verified against a real attached file (Proton
+  # Pass CLI's item view --output json), not guessed: item.share_id +
+  # item.id + attachments[].id are exactly what `item attachment download`
+  # needs; attachments[].content.name/mime_type describe the file itself.
+  ansible.builtin.set_fact:
+    macos_profile_picture_attachment: "{{ pp_profile_picture_data.attachments[0] }}"
+    macos_profile_picture_item_id: "{{ pp_profile_picture_data.item.id }}"
+    macos_profile_picture_share_id: "{{ pp_profile_picture_data.item.share_id }}"
+  no_log: true
+  when:
+    - pp_profile_picture_item.rc | default(1) == 0
+    - pp_profile_picture_data.attachments | default([]) | length > 0
+
+- name: "{{ role_name }} | MacOSX | Warning - profile picture unavailable"
+  ansible.builtin.debug:
+    msg: >-
+      Profile picture skipped - either Proton Pass isn't authenticated
+      (run 'pass-cli login'), or the '{{ pp.system.profile_picture.item_title | default('Profile Picture') }}'
+      item in vault '{{ pp.system.profile_picture.vault_name | default('Dotfiles') }}' doesn't exist yet or has no file attached.
+  when:
+    - macos_profile_picture_attachment is not defined
+    - pp_installed | default(false)
+
+- name: "{{ role_name }} | MacOSX | Set account profile picture"
+  become: true
+  block:
+    - name: "{{ role_name }} | MacOSX | Ensure dotfiles data directory exists"
+      ansible.builtin.file:
+        path: "{{ data_dir }}/dotfiles"
+        state: directory
+        mode: "0755"
+      become: false
+
+    - name: "{{ role_name }} | MacOSX | Download profile picture from Proton Pass"
+      # pass-cli's session is tied to the logged-in user, not root.
+      ansible.builtin.command:
+        argv:
+          - pass-cli
+          - item
+          - attachment
+          - download
+          - --share-id
+          - "{{ macos_profile_picture_share_id }}"
+          - --item-id
+          - "{{ macos_profile_picture_item_id }}"
+          - --attachment-id
+          - "{{ macos_profile_picture_attachment.id }}"
+          - --output
+          - "{{ data_dir }}/dotfiles/{{ macos_profile_picture_attachment.content.name }}"
+      become: false
+      changed_when: true
+
+    - name: "{{ role_name }} | MacOSX | Write dsimport record file"
+      # dsimport record format: a header line describing the record type/
+      # attribute (externalbinary:JPEGPhoto tells dsimport to read the
+      # image file directly, no base64/hex encoding needed - avoids the
+      # "Argument list too long" failure a raw hex-encoded JPEGPhoto hits),
+      # then one "username:path" data line. Verified against a maintained,
+      # working reference implementation (tech-otaku/macos-user-image)
+      # rather than hand-derived - this format is easy to get subtly wrong.
+      ansible.builtin.copy:
+        dest: "{{ data_dir }}/dotfiles/profile-picture.dsimport"
+        mode: "0600"
+        content: |
+          0x0A 0x5C 0x3A 0x2C dsRecTypeStandard:Users 2 RecordName externalbinary:JPEGPhoto
+          {{ ansible_facts['user_id'] }}:{{ data_dir }}/dotfiles/{{ macos_profile_picture_attachment.content.name }}
+
+    - name: "{{ role_name }} | MacOSX | Clear existing JPEGPhoto attribute"
+      ansible.builtin.command:
+        argv: [dscl, ., delete, "/Users/{{ ansible_facts['user_id'] }}", JPEGPhoto]
+      changed_when: true
+      failed_when: false
+
+    - name: "{{ role_name }} | MacOSX | Import profile picture into JPEGPhoto attribute"
+      ansible.builtin.command:
+        argv: [dsimport, "{{ data_dir }}/dotfiles/profile-picture.dsimport", /Local/Default, M]
+      changed_when: true
+  rescue:
+    - name: "{{ role_name }} | MacOSX | Profile picture configuration failed"
+      ansible.builtin.debug:
+        msg: "⚠️  {{ role_name }} profile picture configuration failed"
+  when: macos_profile_picture_attachment is defined
+  tags: [system, profile_picture]

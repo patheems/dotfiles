@@ -1,0 +1,6 @@
+---
+description: "Productivity launcher and command palette"
+category: "gui-productivity"
+tags: [raycast, launcher, productivity, gui]
+cleanup_enabled: true
+brew_cask: "raycast"

@@ -1,0 +1,7 @@
+# Copy to group_vars/<profile>.local.yml (mac_mini, macbook_pro) for one
+# machine, or group_vars/all.local.yml for every machine. Local files are
+# gitignored and loaded last by pre_tasks/detect_host_profile.yml, so they
+# override all.yml and the host profile file.
+macos_computer_name: "<CHANGE>"
+macos_host_name: "<CHANGE>"
+macos_local_host_name: "<CHANGE>"

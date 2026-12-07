@@ -1,0 +1,7 @@
+---
+description: "Web browser by Microsoft"
+category: "gui-browser"
+tags: [edge, microsoft, browser, web, gui]
+cleanup_enabled: true
+brew_cask: "microsoft-edge"
+apt_package: "microsoft-edge-stable"

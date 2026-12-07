@@ -1,0 +1,13 @@
+#!/bin/bash
+# Reminds the logged-in user to run the `update`/`mup` shell aliases
+# (roles/zsh/files/os/MacOSX/os_functions.zsh,
+# roles/zsh/files/zsh/aliases-common.zsh) rather than running them
+# unattended - a headless `brew upgrade`/`mise up -b` can bump tool
+# versions or restart a running service (Postgres, Redis, etc. via `brew
+# services`) at an unpredictable time with no way to confirm first.
+# Installed as {{ data_dir }}/dotfiles/update-reminder.sh and invoked on a
+# schedule by the com.dotfiles.updatereminder LaunchAgent - see
+# roles/update_reminder/tasks/MacOSX.yml.
+set -euo pipefail
+
+osascript -e 'display dialog "Time to run your dotfiles update.\n\nOpen a terminal and run: update && mup" with title "Dotfiles Update Reminder" buttons {"OK"} default button "OK" with icon note giving up after 300'

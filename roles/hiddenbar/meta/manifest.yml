@@ -1,0 +1,6 @@
+---
+description: "Utility to hide menu bar items"
+category: "gui-utilities"
+tags: [hiddenbar, menubar, utilities, gui]
+cleanup_enabled: true
+brew_cask: "hiddenbar"

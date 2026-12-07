@@ -1,0 +1,86 @@
+---
+- name: "{{ role_name }} | MacOSX | Appearance"
+  block:
+    - name: "{{ role_name }} | MacOSX | Always use Dark Mode"
+      community.general.osx_defaults:
+        domain: NSGlobalDomain
+        key: AppleInterfaceStyle
+        type: string
+        value: "Dark"
+
+    - name: "{{ role_name }} | MacOSX | Always show scrollbars"
+      community.general.osx_defaults:
+        domain: NSGlobalDomain
+        key: AppleShowScrollBars
+        type: string
+        value: "Always"
+
+    - name: "{{ role_name }} | MacOSX | Scrollbar click jumps to clicked spot"
+      community.general.osx_defaults:
+        domain: NSGlobalDomain
+        key: AppleScrollerPagingBehavior
+        type: int
+        value: 1
+
+    - name: "{{ role_name }} | MacOSX | Liquid Glass style: Tinted"
+      # AppleLiquidGlassStyle isn't a real preference key - confirmed absent
+      # via `defaults find` on a live macOS 26.5.1 system, so it silently
+      # wrote a key nothing reads. The System Settings > Appearance >
+      # "Liquid Glass" toggle actually reads NSGlassDiffusionSetting
+      # (int: 0 = Clear, 1 = Tinted), confirmed against that same system.
+      community.general.osx_defaults:
+        domain: NSGlobalDomain
+        key: NSGlassDiffusionSetting
+        type: int
+        value: 1
+
+    - name: "{{ role_name }} | MacOSX | Tint window backgrounds with wallpaper color"
+      community.general.osx_defaults:
+        domain: NSGlobalDomain
+        key: AppleWindowTinterStyle
+        type: bool
+        value: true
+
+    - name: "{{ role_name }} | MacOSX | Accent color: Orange"
+      community.general.osx_defaults:
+        domain: NSGlobalDomain
+        key: AppleAccentColor
+        type: int
+        value: 1 # Apple's accent-color index - 1 is Orange
+
+    - name: "{{ role_name }} | MacOSX | Highlight color: Automatic"
+      community.general.osx_defaults:
+        domain: NSGlobalDomain
+        key: AppleHighlightColor
+        state: absent # deleting the key reverts macOS to Automatic
+
+    - name: "{{ role_name }} | MacOSX | Icon and widget style: Always Dark"
+      # AppleIconWidgetStyle isn't a real preference key either - same
+      # verification as the Liquid Glass task above. System Settings >
+      # Appearance > "Icon and widget style" actually reads
+      # AppleIconAppearanceTheme, and "Always Dark" maps to the string
+      # "RegularDark", not "Dark".
+      community.general.osx_defaults:
+        domain: NSGlobalDomain
+        key: AppleIconAppearanceTheme
+        type: string
+        value: "RegularDark"
+
+    - name: "{{ role_name }} | MacOSX | Finder folder color: Automatic"
+      community.general.osx_defaults:
+        domain: com.apple.finder
+        key: FinderFolderColorMode
+        type: string
+        value: "Automatic"
+
+    - name: "{{ role_name }} | MacOSX | Sidebar icon size: Medium"
+      community.general.osx_defaults:
+        domain: NSGlobalDomain
+        key: NSTableViewDefaultSizeMode
+        type: int
+        value: 2 # Apple's size-mode index - 1 Small, 2 Medium, 3 Large
+  rescue:
+    - name: "{{ role_name }} | MacOSX | Appearance configuration failed"
+      ansible.builtin.debug:
+        msg: "⚠️  {{ role_name }} appearance configuration failed"
+  tags: [system, appearance]

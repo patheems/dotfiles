@@ -1,0 +1,7 @@
+---
+description: "Convert text between DOS, UNIX, and Mac formats"
+category: "cli"
+tags: [dos2unix, text, conversion]
+cleanup_enabled: true
+brew_package: "dos2unix"
+apt_package: "dos2unix"

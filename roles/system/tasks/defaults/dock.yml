@@ -1,0 +1,93 @@
+---
+- name: "{{ role_name }} | MacOSX | Dock"
+  block:
+    - name: "{{ role_name }} | MacOSX | Dock tile size"
+      community.general.osx_defaults:
+        domain: com.apple.dock
+        key: tilesize
+        type: int
+        value: "{{ macos_dock_size | default(32) }}"
+
+    - name: "{{ role_name }} | MacOSX | Dock position"
+      community.general.osx_defaults:
+        domain: com.apple.dock
+        key: orientation
+        type: string
+        value: "{{ macos_dock_orientation | default('right') }}"
+
+    - name: "{{ role_name }} | MacOSX | Minimize windows using scale effect"
+      community.general.osx_defaults:
+        domain: com.apple.dock
+        key: mineffect
+        type: string
+        value: "scale"
+
+    - name: "{{ role_name }} | MacOSX | Double-click title bar minimizes"
+      community.general.osx_defaults:
+        domain: NSGlobalDomain
+        key: AppleActionOnDoubleClick
+        type: string
+        value: "Minimize"
+
+    - name: "{{ role_name }} | MacOSX | Minimize windows into app icon"
+      community.general.osx_defaults:
+        domain: com.apple.dock
+        key: minimize-to-application
+        type: bool
+        value: true
+
+    - name: "{{ role_name }} | MacOSX | Auto-hide dock"
+      community.general.osx_defaults:
+        domain: com.apple.dock
+        key: autohide
+        type: bool
+        value: "{{ macos_dock_autohide | default(true) }}"
+
+    - name: "{{ role_name }} | MacOSX | Disable launch animation"
+      community.general.osx_defaults:
+        domain: com.apple.dock
+        key: launchanim
+        type: bool
+        value: false
+
+    - name: "{{ role_name }} | MacOSX | Hide running app indicators"
+      community.general.osx_defaults:
+        domain: com.apple.dock
+        key: show-process-indicators
+        type: bool
+        value: false
+
+    - name: "{{ role_name }} | MacOSX | Hide suggested/recent apps"
+      community.general.osx_defaults:
+        domain: com.apple.dock
+        key: show-recents
+        type: bool
+        value: false
+
+    - name: "{{ role_name }} | MacOSX | Mission Control groups windows by app"
+      community.general.osx_defaults:
+        domain: com.apple.dock
+        key: expose-group-apps
+        type: bool
+        value: true
+
+    - name: "{{ role_name }} | MacOSX | Hot corner bottom-right locks screen"
+      community.general.osx_defaults:
+        domain: com.apple.dock
+        key: wvous-br-corner
+        type: int
+        value: 13
+
+    - name: "{{ role_name }} | MacOSX | Hot corner modifier: shift"
+      community.general.osx_defaults:
+        domain: com.apple.dock
+        key: wvous-br-modifier
+        type: int
+        # NSEvent modifier flag bits: 0 none, 131072 shift, 262144 control,
+        # 524288 option, 1048576 command.
+        value: 131072
+  rescue:
+    - name: "{{ role_name }} | MacOSX | Dock configuration failed"
+      ansible.builtin.debug:
+        msg: "⚠️  {{ role_name }} dock configuration failed"
+  tags: [system, dock]

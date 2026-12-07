@@ -1,0 +1,46 @@
+---
+# Official Signal apt repo: https://signal.org/download/linux/ - the vendor's
+# own deb822 sources file (https://updates.signal.org/static/desktop/apt/
+# signal-desktop.sources) pins `Architectures: amd64`; Signal Desktop ships
+# no arm64 Linux build. The one-line `deb [...]` form below must carry the
+# same `arch=amd64` restriction, or apt on a non-amd64 host (e.g. arm64)
+# tries to fetch that architecture's package index from a repo that only
+# ever serves amd64, and fails with a generic "no package matching" error
+# instead of a clear "wrong architecture" one - confirmed via the Ubuntu
+# arm64 Docker smoke test (see Dockerfile).
+- name: "{{ role_name }} | Ubuntu | Install"
+  become: true
+  when: ansible_facts['architecture'] == 'x86_64'
+  block:
+    - name: "{{ role_name }} | Ubuntu | Ensure keyrings directory exists"
+      ansible.builtin.file:
+        path: /etc/apt/keyrings
+        state: directory
+        mode: "0755"
+
+    - name: "{{ role_name }} | Ubuntu | Add Signal GPG key"
+      ansible.builtin.get_url:
+        url: https://updates.signal.org/desktop/apt/keys.asc
+        dest: /etc/apt/keyrings/signal-desktop-keyring.asc
+        mode: "0644"
+
+    - name: "{{ role_name }} | Ubuntu | Add Signal apt repository"
+      ansible.builtin.apt_repository:
+        repo: "deb [arch=amd64 signed-by=/etc/apt/keyrings/signal-desktop-keyring.asc] https://updates.signal.org/desktop/apt xenial main"
+        filename: signal-desktop
+        state: present
+
+    - name: "{{ role_name }} | Ubuntu | Install signal-desktop"
+      ansible.builtin.apt:
+        name: "{{ role_config.apt_package }}"
+        state: present
+        update_cache: true
+  rescue:
+    - name: "{{ role_name }} | Ubuntu | Installation failed"
+      ansible.builtin.debug:
+        msg: "⚠️  {{ role_name }} installation failed"
+
+- name: "{{ role_name }} | Ubuntu | Skip on unsupported architecture"
+  ansible.builtin.debug:
+    msg: "⚠️  {{ role_name }} skipped - Signal Desktop has no Linux arm64 build (host architecture: {{ ansible_facts['architecture'] }})"
+  when: ansible_facts['architecture'] != 'x86_64'

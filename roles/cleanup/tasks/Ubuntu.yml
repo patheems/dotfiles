@@ -1,0 +1,28 @@
+---
+# Assumes the systemd instantiated-unit naming convention
+# roles/syncthing/tasks/Ubuntu.yml uses (`<apt_package>@<user>.service`) -
+# the only manages_service: true role on Ubuntu today.
+- name: "{{ role_to_cleanup }} | Stop and disable systemd service"
+  ansible.builtin.systemd:
+    name: "{{ role_config.apt_package }}@{{ ansible_facts['user_id'] }}"
+    enabled: false
+    state: stopped
+  become: true
+  when: role_config.manages_service | default(false)
+  ignore_errors: true
+
+- name: "{{ role_to_cleanup }} | Uninstall apt package"
+  ansible.builtin.apt:
+    name: "{{ role_config.apt_package }}"
+    state: absent
+    purge: true
+    autoremove: true
+  when: role_config.apt_package is defined
+  become: true
+  ignore_errors: true
+
+- name: "{{ role_to_cleanup }} | Remove mise-managed tool"
+  command: "mise uninstall {{ role_to_cleanup }}"
+  when: role_config.mise_managed | default(false)
+  ignore_errors: true
+  changed_when: true

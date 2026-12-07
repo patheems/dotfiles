@@ -1,0 +1,7 @@
+---
+description: "GNU Privacy Guard (OpenPGP)"
+category: "security"
+tags: [gnupg, gpg, encryption, security]
+cleanup_enabled: true
+brew_package: "gnupg"
+apt_package: "gnupg"

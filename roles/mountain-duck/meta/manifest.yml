@@ -1,0 +1,6 @@
+---
+description: "Mount cloud storage as local disk"
+category: "gui-storage"
+tags: [mountain-duck, cloud, mount, storage, gui]
+cleanup_enabled: true
+brew_cask: "mountain-duck"

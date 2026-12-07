@@ -1,0 +1,9 @@
+---
+# Consumed by bin/install.sh's update_ansible_galaxy() via
+# `ansible-galaxy install -r requirements.yml`. Every module used across
+# roles/ with an FQCN outside ansible.builtin comes from community.general
+# (osx_defaults, git_config, homebrew, homebrew_cask, homebrew_tap,
+# homebrew_services) - see
+# docs/ROLES.md.
+collections:
+  - name: community.general

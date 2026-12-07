@@ -1,0 +1,194 @@
+---
+# Paths
+backup_dir: "{{ ansible_facts['user_dir'] }}/.dotfiles_backup"
+config_dir: "{{ ansible_facts['user_dir'] }}/.config"
+data_dir: "{{ ansible_facts['user_dir'] }}/.local/share"
+dotfiles_dir: "{{ inventory_dir }}"
+
+# Work environment variables
+work_azure_subscription_id: "{{ lookup('env', 'WORK_AZURE_SUB') | default('', true) }}"
+work_aws_profile: "work"
+work_kubeconfig: "{{ ansible_facts['user_dir'] }}/.kube/work-config"
+
+##############################################################################
+# Proton Pass Integration (secrets management)
+##############################################################################
+# Secrets are pulled at ansible-run time via the Proton Pass CLI (`pass-cli`)
+# using `pass://<vault>/<item>/<field>` references (see AGENTS.md). Nothing
+# sensitive lives in this repo - only pointers to where the real values are
+# stored in the Proton Pass vault.
+#
+# One-time setup per machine:
+#   1. Accept the Proton Pass CLI prompt in bin/install.sh (brew: proton-pass-cli)
+#   2. Run `pass-cli login` once (interactive; session persists after that)
+pp:
+  git:
+    user:
+      email: "pass://Dotfiles/GitHub/email"
+    allowed_signers: "pass://Dotfiles/SSH - GitHub Allowed Signers/note"
+    work:
+      user:
+        email: "pass://Dotfiles/GitHub Work/email"
+      # Optional - omit to sign work commits with the default id_ed25519_github key.
+      # Set to an SSH-key item's pass:// path for a dedicated work signing
+      # key, same as git_clients[].signing_key_ref. Either way, every key
+      # that may sign a commit needs a matching line in the "SSH - GitHub
+      # Allowed Signers" Proton Pass note (see AGENTS.md) - one line per
+      # (email, key) pair.
+      # signing_key_ref: "pass://Dotfiles/SSH - GitHub Work"
+  ssh:
+    aws:
+      personal:
+        - name: id_ed25519_aws
+          vault_path: "pass://Dotfiles/SSH - AWS"
+    azure:
+      personal:
+        - name: id_ed25519_azure
+          vault_path: "pass://Dotfiles/SSH - Azure"
+    digitalocean:
+      personal:
+        - name: id_ed25519_digitalocean
+          vault_path: "pass://Dotfiles/SSH - DigitalOcean"
+    github:
+      personal:
+        - name: id_ed25519_github
+          vault_path: "pass://Dotfiles/SSH - GitHub"
+    personal:
+      default:
+        - name: id_ed25519
+          vault_path: "pass://Dotfiles/SSH - Personal"
+
+  system:
+    contact_phone: "pass://Dotfiles/Lock Screen Contact/note"
+    # A note-type item with an image file attached (Proton Pass app, not
+    # pass-cli - there's no CLI upload command). vault_name/item_title, not
+    # a pass://.../field URI - attachments are addressed via item
+    # view's --vault-name/--item-title, not a field name.
+    profile_picture:
+      vault_name: "Dotfiles"
+      item_title: "Profile Picture"
+
+##############################################################################
+# Git Configuration
+##############################################################################
+# Personal Git Configuration
+git_user_name: "<CHANGE>"
+# Fallback only - overridden at runtime by pp.git.user.email once you've
+# run `pass-cli login`. Keep this a non-identifying placeholder so a real
+# email address never lands in git history.
+git_user_email: "<CHANGE>"
+
+# Core Settings
+git_editor: "vim" # or "nvim", "code --wait", etc.
+
+# Enable SSH signing (optional)
+git_enable_signing: true
+git_signing_key: "{{ ansible_facts['user_dir'] }}/.ssh/id_ed25519_github.pub"
+
+# GitHub account whose HTTPS URLs are rewritten to SSH in the work gitconfig
+# (optional - omit to skip the rewrite)
+git_work_github_owner: "patheems"
+
+# Enable commit template (optional)
+git_use_commit_template: true
+
+# Enable global gitignore
+git_use_global_gitignore: true
+
+# Work Configuration
+# Enable this to set up work-specific git config for projects in specific directories
+git_configure_work: true
+git_work_directories:
+  - "~/Projects/Work/"
+  - "~/Projects/Clients/"
+
+# Note: The generic work gitconfig applies to ~/Projects/Work/ and to any
+# ~/Projects/Clients/<slug>/ that has no matching entry in git_clients below
+# (git applies includeIf blocks in file order, and git_clients entries are
+# always added after this one, so a specific client match wins).
+
+# Per-client git identities. Each entry gets its own directory under
+# ~/Projects/Clients/<slug>/, its own git identity (pulled from Proton
+# Pass), and optionally its own SSH signing key. Add a new client by adding
+# one entry here + the matching Proton Pass item(s) - no other file needs
+# to change. Matching shell env vars (AWS_PROFILE, KUBECONFIG, etc.) are
+# derived by convention from the same <slug> in roles/zsh's auto-profile.zsh
+# - no separate list to keep in sync.
+#
+# signing_key_ref is optional: omit it (or leave null) to sign with the
+# default id_ed25519_github key already deployed by roles/ssh; set it when a
+# client requires their own dedicated key. Either way, every key that may
+# sign a commit needs a matching line in the "SSH - GitHub Allowed Signers"
+# Proton Pass note (see AGENTS.md) - one line per (email, key) pair.
+# EXAMPLES - showing both supported cases
+# git_clients:
+#  - slug: acme
+#    directory: "~/Projects/Clients/acme/"
+#    email_ref: "pass://Dotfiles/GitHub Acme/email"
+#    signing_key_ref: "pass://Dotfiles/SSH - GitHub Acme"   # dedicated key
+#  - slug: globex
+#    directory: "~/Projects/Clients/globex/"
+#    email_ref: "pass://Dotfiles/GitHub Globex/email"
+#    # signing_key_ref omitted - signs with the default id_ed25519_github key
+git_clients: []
+
+##############################################################################
+# macOS System Defaults (roles/system)
+##############################################################################
+# Shared across all hosts. Dock sizing lives in group_vars/<hostname>.yml,
+# and per-host identity (macos_computer_name, macos_host_name,
+# macos_local_host_name) in the gitignored group_vars/<hostname>.local.yml,
+# since those vary per machine.
+macos_screenshot_dir: "{{ ansible_facts['user_dir'] }}/Pictures/Screenshots"
+
+# Lock-screen contact message. Fallback only - overridden at runtime by
+# pp.system.contact_phone once you've run `pass-cli login`. Leave this as
+# the sentinel so a real phone number never lands in git history.
+macos_contact_phone: "<CHANGE>"
+
+# LoginwindowText is a machine-wide macOS setting - it has no per-user
+# equivalent, so every account on a shared Mac sees the same message. Set to
+# false in that host's group_vars/<name>.yml on any machine with more than
+# one real user account.
+macos_lockscreen_contact_enabled: true
+
+##############################################################################
+# Wallpaper schedule (roles/system)
+##############################################################################
+# Swaps the desktop wallpaper on a schedule via two LaunchAgents.
+# Wallpaper sets live in roles/system/files/wallpaper/<name>/{day,night}/ - the first
+# image file found (alphabetically) in each folder is used. Leave
+# macos_wallpaper_set empty to skip this feature on a host. These folders are
+# gitignored (third-party images); a missing folder is skipped automatically.
+macos_wallpaper_set: "AUDI-RS6"
+macos_wallpaper_day_time: "08:00"
+macos_wallpaper_night_time: "20:00"
+
+##############################################################################
+# Scheduled update reminder (roles/update_reminder)
+##############################################################################
+# Reminds you to run the `update`/`mup` alias commands (roles/zsh/files/
+# zsh/aliases-common.zsh, os_functions.zsh) on a rolling interval - a
+# launchd LaunchAgent dialog on macOS, a systemd --user timer notification
+# on Ubuntu. Deliberately just a reminder, not an unattended run - see
+# roles/update_reminder's task files for why. Override per host (e.g.
+# group_vars/mac_mini.yml) to disable or change the cadence on a specific
+# machine.
+update_reminder_enabled: true
+update_reminder_interval_days: 14
+
+##############################################################################
+# WezTerm workspaces (roles/wezterm)
+##############################################################################
+# Project paths for the 'clients'/'work'/'personal' workspaces in workspaces.lua.j2.
+# Portable defaults so a fresh clone works out of the box - roles/wezterm's
+# tasks/main.yml creates these two directories unconditionally, so the
+# workspace never opens a shell in a path that doesn't exist. Override per
+# host (e.g. group_vars/mac_mini.yml) where a specific project directory
+# should open instead - overrides are NOT auto-created (see that task's
+# comment for why).
+macos_wezterm_personal_path: "{{ ansible_facts['user_dir'] }}/Projects/Personal"
+macos_wezterm_work_path: "{{ ansible_facts['user_dir'] }}/Projects/Work"
+# Not auto-created - the 'clients' workspace only appears (as ALT+1) once
+# this directory exists and contains at least one client folder.
+macos_wezterm_clients_path: "{{ ansible_facts['user_dir'] }}/Projects/Clients"
