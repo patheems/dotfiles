@@ -1,10 +1,10 @@
 # Documentation
 
 Deeper reference material that didn't belong in the root `README.md`. Start
-there for the overview - including its
-[Notable Tools](../README.md#-notable-tools) section for a curated,
-categorized list of what this repo actually installs - then come here for
-details.
+there for the overview - its
+[Notable Tools](../README.md#-notable-tools) section highlights the main
+tools by category, but it's not the full list; run
+`./bin/cleanup.sh --list` to see every role - then come here for details.
 
 - **[QUICKSTART.md](QUICKSTART.md)** - fastest path from a fresh machine to a
   finished install, including one-time Proton Pass setup.
