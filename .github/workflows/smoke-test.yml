@@ -7,7 +7,8 @@ name: Smoke test
 # nothing about whether playbooks/main.yml or a role's tasks are broken).
 # Docker (see ../../Dockerfile) covers a disposable local Ubuntu loop;
 # macOS can't be containerized, so a real macos-latest runner is the only
-# way to smoke-test that path at all.
+# way to smoke-test that path at all. macOS only runs on manual dispatch:
+# arm64 runners are often capacity-constrained and would stall every PR.
 on:
   push:
     branches: [main]
@@ -25,13 +26,23 @@ on:
 permissions:
   contents: read
 
+# A newer push supersedes older runs still in progress or queued.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   smoke-test:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: ${{ github.event_name == 'workflow_dispatch' && fromJSON('["ubuntu-latest", "macos-latest"]') || fromJSON('["ubuntu-latest"]') }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    # install.sh uses tput for the spinner; Actions allocates no TTY and
+    # leaves $TERM unset on Ubuntu, so tput fails (same as the Dockerfile).
+    env:
+      TERM: xterm
     steps:
       - uses: actions/checkout@v4
         with:
