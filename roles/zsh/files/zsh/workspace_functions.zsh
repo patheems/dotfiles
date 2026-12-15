@@ -46,20 +46,45 @@ _proj_open() {
     fi
 }
 
+# _proj_list [dir] [depth]: print the project folders. Like the WezTerm picker
+# (keybindings.lua), it lists each folder directly under
+# ~/Projects/{Clients,Personal,Work}, plus any git repo below it up to three
+# levels deep. Plain folders below the top level are searched for repos but
+# not listed.
+_proj_list() {
+    setopt localoptions noglobdots
+    local dir depth=${2:-1}
+    local -a dirs
+    if [[ -n "$1" ]]; then
+        dirs=( "$1"/*(N/) )
+    else
+        dirs=( "$HOME/Projects"/{Clients,Personal,Work}/*(N/) )
+    fi
+    for dir in $dirs; do
+        if [[ -e "$dir/.git" ]]; then
+            print -r -- "$dir"
+            continue
+        fi
+        (( depth == 1 )) && print -r -- "$dir"
+        (( depth < 3 )) && _proj_list "$dir" $(( depth + 1 ))
+    done
+}
+
 # proj [project]: open a project as a herdr workspace. With no argument it
-# uses the current folder. A name that isn't an exact match opens fzf.
+# uses the current folder. The name may be a folder name or a trailing path
+# (e.g. "acme/repo"); anything that isn't a single exact match opens fzf.
 proj() {
-    local base="${PROJECTS_DIR:-$HOME/Projects}" dir="$PWD"
+    local dir="$PWD"
 
     if [[ -n "$1" ]]; then
-        local -a matches=( "$base"/{Clients,Personal,Work}/"$1"(N/) )
+        local -a all=( ${(f)"$(_proj_list)"} )
+        local -a matches=( ${(M)all:#*/$1} )
         if (( ${#matches} == 1 )); then
             dir=$matches[1]
         elif (( $+commands[fzf] )); then
-            dir=$(print -l "$base"/{Clients,Personal,Work}/*(N/) \
-                | fzf --query="$1" --select-1 --exit-0) || return 1
+            dir=$(print -l $all | fzf --query="$1" --select-1 --exit-0) || return 1
         else
-            echo "proj: '$1' not found or ambiguous under $base" >&2
+            echo "proj: '$1' not found or ambiguous" >&2
             return 1
         fi
     fi

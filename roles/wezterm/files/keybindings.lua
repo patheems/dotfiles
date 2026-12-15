@@ -174,10 +174,42 @@ M.key_tables = {
       action = wezterm.action_callback(function(window, pane)
         local base = wezterm.home_dir .. '/Projects'
         local choices = {}
-        for _, cat in ipairs { 'Clients', 'Personal', 'Work' } do
-          for _, path in ipairs(wezterm.glob(base .. '/' .. cat .. '/*')) do
-            table.insert(choices, { id = path, label = cat .. '/' .. path:match('[^/]+$') })
+
+        -- List each folder directly under a category (e.g. Clients/acme), plus
+        -- any git repo below it, up to max_depth deep (e.g. Clients/acme/repo).
+        -- Plain folders below the top level (_backup, docs, ...) are searched
+        -- for repos but not listed. read_dir fails on files, which skips them.
+        local max_depth = 3
+        local function collect(dir, label, depth)
+          local ok, entries = pcall(wezterm.read_dir, dir)
+          if not ok then
+            return
           end
+          table.sort(entries)
+          for _, path in ipairs(entries) do
+            local name = path:match('[^/]+$')
+            local ok_sub, sub = pcall(wezterm.read_dir, path)
+            if ok_sub and name:sub(1, 1) ~= '.' then
+              local sub_label = label .. '/' .. name
+              local is_repo = false
+              for _, child in ipairs(sub) do
+                if child:match('[^/]+$') == '.git' then
+                  is_repo = true
+                  break
+                end
+              end
+              if depth == 1 or is_repo then
+                table.insert(choices, { id = path, label = sub_label })
+              end
+              if not is_repo and depth < max_depth then
+                collect(path, sub_label, depth + 1)
+              end
+            end
+          end
+        end
+
+        for _, cat in ipairs { 'Clients', 'Personal', 'Work' } do
+          collect(base .. '/' .. cat, cat, 1)
         end
 
         window:perform_action(
