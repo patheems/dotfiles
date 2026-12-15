@@ -192,3 +192,6 @@ macos_wezterm_work_path: "{{ ansible_facts['user_dir'] }}/Projects/Work"
 # Not auto-created - the 'clients' workspace only appears (as ALT+1) once
 # this directory exists and contains at least one client folder.
 macos_wezterm_clients_path: "{{ ansible_facts['user_dir'] }}/Projects/Clients"
+# 'dev': 80% centered window, lazygit top-right, btop in a narrow bottom-right pane.
+# 'quad': fullscreen window split into 4 equal panes (lazygit top-right, btop bottom-right).
+macos_wezterm_layout: "dev"

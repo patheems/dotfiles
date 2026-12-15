@@ -82,44 +82,58 @@ local function get_workspace_by_name(name)
   return nil
 end
 
--- Helper function to create a workspace with the specified layout
-local function create_workspace(name, base_dir, prj1_dir, prj2_dir, width, height, x, y, args)
-  -- Create the window for workspace
-  local tab, prj1_pane, window = mux.spawn_window {
-    workspace = name,
-    cwd = prj1_dir,
-    args = args,
-  }
+-- 'dev' (80% centered window, narrow btop pane) or 'quad' (fullscreen, 4
+-- equal panes). Set per host via macos_wezterm_layout in group_vars.
+local layout = '{{ macos_wezterm_layout }}'
 
-  -- Set window size to 80% of screen
-  window:gui_window():set_inner_size(width, height)
-
-  -- Center the window
-  window:gui_window():set_position(x, y)
-
-  -- Split horizontally to create top and bottom rows first
-  local bottom_left_pane = prj1_pane:split {
+-- Split main_pane into the 2x2 workspace layout: shell | lazygit on top,
+-- shell | btop on the bottom. Shared by gui-startup and workspace switching.
+local function split_panes(main_pane, dir)
+  local bottom_left_pane = main_pane:split {
     direction = 'Bottom',
     size = 0.5,
-    cwd = prj2_dir,
+    cwd = dir,
   }
 
-  -- Now split the top pane (PRJ1) to create LAZYGIT on the right
-  local lazygit_pane = prj1_pane:split {
+  local lazygit_pane = main_pane:split {
     direction = 'Right',
     size = 0.5,
-    cwd = prj1_dir,
+    cwd = dir,
   }
   lazygit_pane:send_text('lazygit\n')
 
-  -- Split the bottom pane 70/30 with btop on the right
   local btop_pane = bottom_left_pane:split {
     direction = 'Right',
-    size = 0.3,
-    cwd = base_dir,
+    size = layout == 'quad' and 0.5 or 0.3,
+    cwd = dir,
   }
   btop_pane:send_text('btop\n')
+end
 
+-- Helper function to create a workspace with the specified layout
+local function create_workspace(name, dir, args)
+  local _, main_pane, window = mux.spawn_window {
+    workspace = name,
+    cwd = dir,
+    args = args,
+  }
+
+  local gui_window = window:gui_window()
+  if layout == 'quad' then
+    gui_window:toggle_fullscreen()
+  else
+    -- 80% of the screen, centered
+    local screen = wezterm.gui.screens().active
+    local width = math.floor(screen.width * 0.8)
+    local height = math.floor(screen.height * 0.8)
+    gui_window:set_inner_size(width, height)
+    gui_window:set_position(
+      math.floor((screen.width - width) / 2),
+      math.floor((screen.height - height) / 2)
+    )
+  end
+
+  split_panes(main_pane, dir)
   return window
 end
 
@@ -130,29 +144,8 @@ function M.setup(cmd)
     args = cmd.args
   end
 
-  -- Get screen dimensions and calculate 80%
-  local screen = wezterm.gui.screens().active
-  local width = math.floor(screen.width * 0.8)
-  local height = math.floor(screen.height * 0.8)
-
-  -- Calculate centered position
-  local x = math.floor((screen.width - width) / 2)
-  local y = math.floor((screen.height - height) / 2)
-
-  -- Create the default workspace
   local default_ws = get_default_workspace()
-
-  create_workspace(
-    default_ws.name,
-    default_ws.path,
-    default_ws.path,
-    default_ws.path,
-    width,
-    height,
-    x,
-    y,
-    args
-  )
+  create_workspace(default_ws.name, default_ws.path, args)
 
   -- Start in the default workspace
   mux.set_active_workspace(default_ws.name)
@@ -161,5 +154,6 @@ end
 -- Export workspaces for use in keybindings
 M.workspaces = workspaces
 M.get_workspace_by_name = get_workspace_by_name
+M.split_panes = split_panes
 
 return M

@@ -55,28 +55,7 @@ wezterm.on('update-status', function(window, pane)
       return
     end
 
-    -- Split horizontally to create top and bottom rows
-    local bottom_left_pane = main_pane:split {
-      direction = 'Bottom',
-      size = 0.5,
-      cwd = ws.path,
-    }
-    
-    -- Split top pane to create LAZYGIT
-    local lazygit_pane = main_pane:split {
-      direction = 'Right',
-      size = 0.5,
-      cwd = ws.path,
-    }
-    lazygit_pane:send_text('lazygit\n')
-    
-    -- Split bottom pane 70/30 with btop on the right
-    local btop_pane = bottom_left_pane:split {
-      direction = 'Right',
-      size = 0.3,
-      cwd = ws.path,
-    }
-    btop_pane:send_text('btop\n')
+    workspaces.split_panes(main_pane, ws.path)
   end
 end)
 
