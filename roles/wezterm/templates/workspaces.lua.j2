@@ -82,7 +82,7 @@ local function get_workspace_by_name(name)
   return nil
 end
 
--- 'dev' (80% centered window, narrow btop pane) or 'quad' (fullscreen, 4
+-- 'dev' (80% centered window, narrow btop pane) or 'quad' (maximized, 4
 -- equal panes). Set per host via macos_wezterm_layout in group_vars.
 local layout = '{{ macos_wezterm_layout }}'
 
@@ -120,7 +120,8 @@ local function create_workspace(name, dir, args)
 
   local gui_window = window:gui_window()
   if layout == 'quad' then
-    gui_window:toggle_fullscreen()
+    -- Fills the screen but keeps the menu bar (and Dock) visible
+    gui_window:maximize()
   else
     -- 80% of the screen, centered
     local screen = wezterm.gui.screens().active
