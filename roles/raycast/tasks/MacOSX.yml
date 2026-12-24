@@ -5,6 +5,18 @@
       community.general.homebrew_cask:
         name: "{{ role_config.brew_cask }}"
         state: present
+
+    - name: "{{ role_name }} | MacOSX | Ensure script commands directory"
+      ansible.builtin.file:
+        path: "{{ config_dir }}/raycast/scripts"
+        state: directory
+        mode: "0755"
+
+    - name: "{{ role_name }} | MacOSX | Install script commands"
+      ansible.builtin.copy:
+        src: scripts/
+        dest: "{{ config_dir }}/raycast/scripts/"
+        mode: "0755"
   rescue:
     - name: "{{ role_name }} | MacOSX | Installation failed"
       ansible.builtin.debug:
