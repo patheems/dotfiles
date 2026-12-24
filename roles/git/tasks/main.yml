@@ -235,6 +235,55 @@
         value: "{{ ansible_facts['user_dir'] }}/.gitignore_global"
       when: git_use_global_gitignore | default(true)
 
+    # Global Hooks: one dispatch script, every hook name linked to it. It
+    # strips AI attribution in commit-msg and runs the repo's own hook for
+    # every name, since a global core.hooksPath disables .git/hooks.
+    - name: "Git | Ensure ~/.config/git/hooks directory exists"
+      ansible.builtin.file:
+        path: "{{ ansible_facts['user_dir'] }}/.config/git/hooks"
+        state: directory
+        mode: "0755"
+      when: git_use_global_hooks | default(true)
+
+    - name: "Git | Copy the global hook dispatcher"
+      ansible.builtin.copy:
+        src: hooks/dispatch
+        dest: "{{ ansible_facts['user_dir'] }}/.config/git/hooks/dispatch"
+        mode: "0755"
+        force: true
+      when: git_use_global_hooks | default(true)
+
+    - name: "Git | Link every hook name to the dispatcher"
+      ansible.builtin.file:
+        src: dispatch
+        dest: "{{ ansible_facts['user_dir'] }}/.config/git/hooks/{{ item }}"
+        state: link
+        force: true
+      loop:
+        - applypatch-msg
+        - pre-applypatch
+        - post-applypatch
+        - pre-commit
+        - pre-merge-commit
+        - prepare-commit-msg
+        - commit-msg
+        - post-commit
+        - pre-rebase
+        - post-checkout
+        - post-merge
+        - pre-push
+        - pre-auto-gc
+        - post-rewrite
+        - sendemail-validate
+      when: git_use_global_hooks | default(true)
+
+    - name: "Git | Set core.hooksPath"
+      community.general.git_config:
+        name: core.hooksPath
+        scope: global
+        value: "{{ ansible_facts['user_dir'] }}/.config/git/hooks"
+      when: git_use_global_hooks | default(true)
+
     # Work Configuration Setup
     - name: "Proton Pass | Get work user.email"
       ansible.builtin.command: "pass-cli item view '{{ pp.git.work.user.email }}'"

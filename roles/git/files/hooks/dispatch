@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Global git hook, installed by roles/git as ~/.config/git/hooks/dispatch with
+# every hook name symlinked to it (core.hooksPath points at that directory).
+#
+# - commit-msg: strips AI attribution ("Generated with ..." lines and
+#   Co-Authored-By trailers of AI tools) from the message, whichever tool wrote it.
+# - every hook: then runs the repo's own hook from .git/hooks, because a global
+#   core.hooksPath otherwise disables those (Git LFS, per-repo checks).
+#
+# A repo with its own core.hooksPath (Husky, for example) never runs this.
+set -euo pipefail
+
+hook="$(basename "$0")"
+
+if [[ "$hook" == "commit-msg" ]]; then
+  msg_file="$1"
+  # grep exits 1 when every line is removed; an empty message then aborts the commit as usual.
+  cleaned="$(grep -viE \
+    -e '^co-authored-by:.*(claude|anthropic|codex|openai|chatgpt|copilot|gemini|cursor|junie|windsurf)' \
+    -e 'generated (with|by) .*(claude|codex|chatgpt|copilot|gemini|cursor|junie|windsurf)' \
+    "$msg_file" || true)"
+  # $(...) drops the trailing blank lines the removed trailers leave behind.
+  printf '%s\n' "$cleaned" > "$msg_file"
+fi
+
+# Not `git rev-parse --git-path hooks/...`: that follows core.hooksPath back to
+# this script and loops forever. The common dir is shared by all worktrees.
+repo_hook="$(git rev-parse --path-format=absolute --git-common-dir)/hooks/$hook"
+self="$(cd "$(dirname "$0")" && pwd -P)/dispatch"
+if [[ -x "$repo_hook" && "$(cd "$(dirname "$repo_hook")" && pwd -P)/dispatch" != "$self" ]]; then
+  exec "$repo_hook" "$@"
+fi

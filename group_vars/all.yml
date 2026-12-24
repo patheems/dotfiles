@@ -95,6 +95,10 @@ git_use_commit_template: true
 # Enable global gitignore
 git_use_global_gitignore: true
 
+# Global hooks (core.hooksPath = ~/.config/git/hooks): strip AI attribution
+# from commit messages, and still run each repo's own .git/hooks
+git_use_global_hooks: true
+
 # Work Configuration
 # Enable this to set up work-specific git config for projects in specific directories
 git_configure_work: true

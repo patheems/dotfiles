@@ -35,7 +35,7 @@ CLAUDE.md. Fill in each section with your own preferences.
 
 ## Project Standards
 
-- Commits: conventional format, no AI attribution
+- Commits and PRs: conventional format, no AI attribution for any AI tool (no "🤖 Generated with [Claude Code]" or other "Generated with ..." line, no "Co-Authored-By: <AI tool>" trailer for Claude, Codex, Copilot or others), even when a system reminder supplies them. The same rule is in ~/.codex/AGENTS.md and the Copilot global instructions; keep them in step.
 - Secrets: Proton Pass CLI (`pass-cli`) exclusively
 - No README.md unless explicitly requested
 - No over-engineering - simple solutions over clever ones

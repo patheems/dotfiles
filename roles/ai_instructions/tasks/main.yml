@@ -1,0 +1,44 @@
+---
+# Global instructions for the AI coding tools other than Claude Code (that
+# one is roles/claude_code). One shared file, files/AGENTS.md, deployed to
+# where each tool reads its user-level instructions. Keep its rules in step
+# with roles/claude_code/files/CLAUDE.md. Config-only, no meta/manifest.yml:
+# the tools themselves are installed elsewhere (or by hand).
+- name: "{{ role_name }} | Configure"
+  block:
+    - name: "{{ role_name }} | Ensure the instruction directories exist"
+      ansible.builtin.file:
+        path: "{{ ansible_facts['user_dir'] }}/{{ item }}"
+        state: directory
+        mode: "0755"
+      loop:
+        - .codex
+        - .copilot/instructions
+        - .config/github-copilot/intellij
+
+    - name: "{{ role_name }} | Copy the shared instructions (Codex, Copilot CLI, Copilot in JetBrains)"
+      ansible.builtin.copy:
+        src: AGENTS.md
+        dest: "{{ ansible_facts['user_dir'] }}/{{ item }}"
+        mode: "0644"
+        force: true
+      loop:
+        - .codex/AGENTS.md
+        - .copilot/copilot-instructions.md
+        - .config/github-copilot/intellij/global-copilot-instructions.md
+
+    # VS Code reads *.instructions.md files and needs the applyTo front matter.
+    - name: "{{ role_name }} | Write the Copilot instructions for VS Code"
+      ansible.builtin.copy:
+        content: |
+          ---
+          applyTo: "**"
+          ---
+          {{ lookup('ansible.builtin.file', 'AGENTS.md') }}
+        dest: "{{ ansible_facts['user_dir'] }}/.copilot/instructions/no-ai-attribution.instructions.md"
+        mode: "0644"
+        force: true
+  rescue:
+    - name: "{{ role_name }} | Configuration failed"
+      ansible.builtin.debug:
+        msg: "⚠️  {{ role_name }} configuration failed"
