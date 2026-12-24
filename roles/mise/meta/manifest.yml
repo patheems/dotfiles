@@ -310,6 +310,15 @@ mise_managed_tools:
     tags: [pnpm, node, dev]
     mise_section: "Development Tools"
     mise_version: "latest"
+  # The `bru` CLI of Bruno (the GUI is roles/bruno). npm: backend, installed
+  # with pnpm (npm.package_manager in the template); runs data-file (CSV/JSON)
+  # iterations, which the GUI keeps behind a paid plan.
+  - name: "npm:@usebruno/cli"
+    description: "Bruno CLI (bru) - run Bruno collections from the terminal"
+    category: "dev"
+    tags: [bruno, api, testing, dev]
+    mise_section: "Development Tools"
+    mise_version: "latest"
   - name: python
     description: "Python runtimes"
     category: "dev"

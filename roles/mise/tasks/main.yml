@@ -91,6 +91,14 @@
       register: python_install
       changed_when: "'installed' in python_install.stderr or 'Installing' in python_install.stderr"
 
+    # Same race for the npm: backend (npm:@usebruno/cli): with
+    # npm.package_manager = "pnpm" it needs mise's node and pnpm installed
+    # before it starts, so install those first as well.
+    - name: "Install mise-managed node and pnpm before npm-based tools"
+      ansible.builtin.command: mise install node pnpm
+      register: node_install
+      changed_when: "'installed' in node_install.stderr or 'Installing' in node_install.stderr"
+
     - name: "Report resolved mise-managed Python version"
       ansible.builtin.command: mise ls python
       register: python_resolved

@@ -6,6 +6,8 @@
 # Always trust the project's mise.toml files
 experimental = true
 pipx.uvx = true
+# npm: tools install with mise's own pnpm, not a global npm/pnpm outside mise
+npm.package_manager = "pnpm"
 
 ##############################################################################
 # Tools
