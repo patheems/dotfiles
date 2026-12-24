@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.dotfiles.protonpass-ssh-agent</string>
+    {# `daemon start` (not the foreground `ssh-agent start`) so the zsh
+       fallback's `daemon status` check sees this instance via the PID file
+       and never starts a second one. It forks and exits, hence
+       AbandonProcessGroup - otherwise launchd kills the forked agent along
+       with the exited job. #}
+    <key>ProgramArguments</key>
+    <array>
+        <string>{{ ssh_pass_cli_path }}</string>
+        <string>ssh-agent</string>
+        <string>daemon</string>
+        <string>start</string>
+        <string>--socket-path</string>
+        <string>{{ ssh_protonpass_agent_socket }}</string>
+    </array>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>AbandonProcessGroup</key>
+    <true/>
+    <key>LimitLoadToSessionType</key>
+    <string>Aqua</string>
+    <key>StandardOutPath</key>
+    <string>{{ ansible_facts['user_dir'] }}/Library/Logs/com.dotfiles.protonpass-ssh-agent.log</string>
+    <key>StandardErrorPath</key>
+    <string>{{ ansible_facts['user_dir'] }}/Library/Logs/com.dotfiles.protonpass-ssh-agent.log</string>
+</dict>
+</plist>

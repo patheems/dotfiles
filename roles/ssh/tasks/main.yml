@@ -51,13 +51,94 @@
         label: "{{ item.item.name }}"
       when: item.rc == 0
 
-- name: "{{ role_name }} | Load SSH keys from Proton Pass into ssh-agent"
-  ansible.builtin.command: pass-cli ssh-agent load
+# Proton Pass's own agent serves the keys (see
+# roles/zsh/files/zsh/protonpass-ssh-agent.zsh) instead of pushing them into
+# the macOS agent with `pass-cli ssh-agent load`. IdentityAgent makes every
+# OpenSSH client use it, including GUI apps that never see the shell's
+# SSH_AUTH_SOCK. Inserted at the top so it wins over later Host blocks.
+- name: "{{ role_name }} | Point SSH at the Proton Pass agent"
+  ansible.builtin.blockinfile:
+    path: "{{ ansible_facts['user_dir'] }}/.ssh/config"
+    create: true
+    mode: "0600"
+    insertbefore: BOF
+    marker: "# {mark} ANSIBLE MANAGED: Proton Pass SSH agent"
+    block: |
+      Host *
+        IdentityAgent {{ ssh_protonpass_agent_socket }}
+  when: pp_installed | default(false)
+
+- name: "{{ role_name }} | Check Proton Pass SSH agent daemon"
+  ansible.builtin.command: pass-cli ssh-agent daemon status
+  register: ssh_agent_status
+  changed_when: false
+  failed_when: false
+  when: pp_authenticated | default(false)
+
+# Match the Status line only: a dead daemon reports "PID: ... (not running)".
+- name: "{{ role_name }} | Start Proton Pass SSH agent daemon"
+  ansible.builtin.command:
+    argv: [pass-cli, ssh-agent, daemon, start, --socket-path, "{{ ssh_protonpass_agent_socket }}"]
   changed_when: true
   failed_when: false
   when:
     - pp_authenticated | default(false)
-    - ssh_key_items | length > 0
+    - ssh_agent_status.stdout | default('') is not search('(?m)^Status:\\s+running')
+
+- name: "{{ role_name }} | MacOSX | Start Proton Pass SSH agent at login"
+  when:
+    - ansible_facts['distribution'] == 'MacOSX'
+    - pp_installed | default(false)
+  block:
+    - name: "{{ role_name }} | MacOSX | Locate pass-cli"
+      ansible.builtin.shell: command -v pass-cli
+      register: ssh_pass_cli
+      changed_when: false
+
+    - name: "{{ role_name }} | MacOSX | Ensure log directory exists"
+      ansible.builtin.file:
+        path: "{{ ansible_facts['user_dir'] }}/Library/Logs"
+        state: directory
+        mode: "0755"
+
+    # /Library/LaunchAgents, not ~/Library - see
+    # roles/system/tasks/defaults/wallpaper.yml for why (home on a non-boot
+    # volume breaks launchctl bootstrap).
+    - name: "{{ role_name }} | MacOSX | Require sudo password for /Library/LaunchAgents"
+      ansible.builtin.include_tasks: "{{ inventory_dir }}/pre_tasks/require_pkg_cask_sudo_password.yml"
+
+    - name: "{{ role_name }} | MacOSX | Template Proton Pass SSH agent LaunchAgent"
+      become: true
+      vars:
+        ansible_become_password: "{{ pkg_cask_sudo_password }}"
+        ssh_pass_cli_path: "{{ ssh_pass_cli.stdout }}"
+      ansible.builtin.template:
+        src: com.dotfiles.protonpass-ssh-agent.plist.j2
+        dest: /Library/LaunchAgents/com.dotfiles.protonpass-ssh-agent.plist
+        owner: root
+        group: wheel
+        mode: "0644"
+      register: ssh_agent_plist
+
+    # Only (re)bootstrap when the plist changed: bootstrapping runs the job,
+    # and the daemon may already be up from the task above or a shell.
+    - name: "{{ role_name }} | MacOSX | Reload Proton Pass SSH agent LaunchAgent"
+      when: ssh_agent_plist is changed
+      block:
+        - name: "{{ role_name }} | MacOSX | Bootout previous Proton Pass SSH agent LaunchAgent"
+          ansible.builtin.command:
+            argv: [launchctl, bootout, "gui/{{ ansible_facts['user_uid'] }}/com.dotfiles.protonpass-ssh-agent"]
+          changed_when: false
+          failed_when: false
+
+        - name: "{{ role_name }} | MacOSX | Bootstrap Proton Pass SSH agent LaunchAgent"
+          ansible.builtin.command:
+            argv: [launchctl, bootstrap, "gui/{{ ansible_facts['user_uid'] }}", /Library/LaunchAgents/com.dotfiles.protonpass-ssh-agent.plist]
+          changed_when: true
+  rescue:
+    - name: "{{ role_name }} | MacOSX | Proton Pass SSH agent LaunchAgent failed"
+      ansible.builtin.debug:
+        msg: "⚠️  {{ role_name }} could not install the Proton Pass SSH agent LaunchAgent; the zsh startup script still starts the agent"
 
 - name: "{{ role_name }} | Warning - Proton Pass not installed"
   ansible.builtin.debug:
